@@ -1,6 +1,6 @@
 namespace Bumbershooter
 {
-    /// <summary>The Wellington, in your hands: fire, recoil, crank, boots going in. CONTRACT (owner: gameplay agent).</summary>
+    /// <summary>The Wellington, in your hands: fire, recoil, crank, boots going in. CONTRACT (owner: shoot agent).</summary>
     public sealed class Launcher
     {
         public bool Hidden;                                    // ceremony, finale

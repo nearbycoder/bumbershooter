@@ -78,7 +78,7 @@ brollies, and hits, stacks and the counter all count `mult`.
 
 ```
 game/    Unity 7000.0.0b1 project (URP 17.7, Input System 7, uGUI 7)
-art/     Blender 4.5 scripts (.py) -> game/Assets/Art/Models/*.fbx   (run headless: blender -b -P art/x.py)
+art/     Blender 4.5 scripts (.py) -> game/Assets/Resources/Models/*.fbx   (run headless: blender -b -P art/x.py)
 audio/   numpy synth scripts -> game/Assets/Resources/Audio/*.wav|ogg
 site/    marketing page for GitHub Pages, playable build goes in site/play at deploy
 tools/   unity.sh, capture and packaging scripts
@@ -130,3 +130,14 @@ multiplied by AO. Shade smooth, with creases split where a hard edge helps the s
 Blender: model faces **−Y**, up **+Z**, 1 unit = 1 m, origin on the ground/water contact point. FBX export with default
 axes; importer sets `bakeAxisConversion`. In Unity the model then faces **−Z**; holders turn it. Never change the imported
 root's rotation, parent it under a holder instead. Moving parts are separate objects with their own origins at the joint.
+
+### Who calls what
+
+* `Interact` (E / pad X / tap): Calls takes it first while the wireless rings, then an open ceremony, then `Frogs.Interact`, then `Stand.Interact`. `Player.Tick` runs that chain and shows
+  the prompt from `Frogs.Offer` / `Stand.Offer`. `Cash` (R / pad Y) rings the bell from anywhere. `Shop` (Tab / pad B) and `Pause` (Esc / Start) belong to `Ui`.
+* Trigger pull → `Launcher` → `Boots.Fire(...)` → `BrollyField.Aim` picks targets → boots fly → `BrollyField.Hit` → the brolly folds, falls, sticks → `Frogs` claim, take, carry → `Stand.Throw` → `Profile.Bank`.
+* A frog without the knack sits by the Stand holding its haul up until you take it. With the knack it throws them in by itself and turns round at once.
+* A kind you have never met always comes to your hand first (`Player.Holding`, `Ui.Ceremony.Open`, `P.met`, `Events.FirstOfKind`).
+* World systems keep running behind the kit roll.
+
+More contracts: [ART.md](ART.md), [SOUND.md](SOUND.md), [UI.md](UI.md), [STORY.md](STORY.md).

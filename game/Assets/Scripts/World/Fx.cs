@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Bumbershooter
 {
-    /// <summary>All throwaway effects. Pooled, instanced, no GameObjects per particle. CONTRACT (owner: gameplay agent).</summary>
+    /// <summary>All throwaway effects. Pooled, instanced, no GameObjects per particle. CONTRACT (owner: shoot agent).</summary>
     public static class Fx
     {
         public static void Init() { }

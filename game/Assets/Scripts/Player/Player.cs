@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Bumbershooter
 {
-    /// <summary>You: wading, looking, floating on your own brolly, reaching for things. CONTRACT (owner: gameplay agent).</summary>
+    /// <summary>You: wading, looking, floating on your own brolly, reaching for things. CONTRACT (owner: shoot agent).</summary>
     public sealed class Player
     {
         public Vector3 Pos; public float Yaw, Pitch;

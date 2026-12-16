@@ -20,6 +20,8 @@ namespace Bumbershooter
         public static Intent Now;
         public static Device Device = Device.Mouse;
         public static System.Func<Intent> Override;          // the pilot drives through this
+        /// <summary>Filled every frame by the on-screen controls (UI/Touch.cs); Poll uses it while Device is Touch.</summary>
+        public static Intent Screen;
         public static float Sensitivity = 1; public static bool InvertY;
 
         public static void Init() { }

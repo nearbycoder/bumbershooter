@@ -18,7 +18,15 @@ namespace Bumbershooter
         public const float TipY = .42f, HandleY = 1.0f;
         public static void Init() { }
         /// <summary>Draws up to 1023-sized slices itself, so count may be anything up to the array length.</summary>
-        public static void Draw(int kind, bool near, Matrix4x4[] matrices, Vector4[] inst, int count) { }
+        public static void Draw(int kind, bool near, Matrix4x4[] matrices, Vector4[] inst, int count)
+        {   // stand-in until the real thing is merged: a squashed ball that gets thin when folded
+            if (!ball) { var g = GameObject.CreatePrimitive(PrimitiveType.Sphere); ball = g.GetComponent<MeshFilter>().sharedMesh; Object.Destroy(g); }
+            if (!mats[kind]) { mats[kind] = new Material(Models.Toon) { enableInstancing = true }; mats[kind].SetColor("_Color", Tint(kind)); }
+            for (int i = 0; i < count; i++) { float f = inst[i].x; tmp[i] = matrices[i] * Matrix4x4.Scale(Vector3.Lerp(new Vector3(2, .5f, 2), new Vector3(.2f, 1.4f, .2f), f)); }
+            var rp = new RenderParams(mats[kind]) { worldBounds = new Bounds(Vector3.zero, Vector3.one * 500) };
+            for (int s = 0; s < count; s += 511) Graphics.RenderMeshInstanced(rp, ball, 0, tmp, Mathf.Min(511, count - s), s);
+        }
+        static Mesh ball; static readonly Material[] mats = new Material[14]; static readonly Matrix4x4[] tmp = new Matrix4x4[8192];
         /// <summary>A single brolly as a GameObject (ceremony, Stand, your own). Set its fold with SetFold.</summary>
         public static Transform Prop(int kind, Transform parent = null) { var t = new GameObject("brolly " + kind).transform; t.SetParent(parent, false); return t; }
         public static void SetFold(Transform prop, float fold, float flutter = 0, float flash = 0) { }
