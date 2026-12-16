@@ -1,5 +1,3 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+# Bumbershooter
 
-# ducks
-
-Created in [T3 Code](https://t3.codes).
+An original first-person incremental about a million runaway umbrellas. Built in Unity 7.
