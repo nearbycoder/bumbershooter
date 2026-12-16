@@ -5,81 +5,200 @@ namespace Bumbershooter
     public struct Picked { public int Kind, Count; }
 
     /// <summary>
-    /// Every umbrella in the sky and in the mud. Ids are opaque ints that go stale safely (a stale id is simply not Alive).
-    /// CONTRACT (owner: brolly agent): this is a small working version so others can shoot and fetch; the members are fixed, the insides are not.
+    /// Every umbrella in the sky, on its way down and in the mud. Ids are opaque ints that go stale safely (a stale id is simply not Alive).
+    /// Flight is a path, not a simulation: a flock shares one ribbon through the air (BrollyWind) and each member keeps its own place in it,
+    /// so Predict is exact and four thousand cost next to nothing.
     /// </summary>
     public sealed class BrollyField
     {
         /// <summary>Most umbrellas released a second; supply above this is bundled (see Mult). Set by Quality.</summary>
         public static float VisualCapPerSecond = 60;
         public const int Max = 4096;
-        public int Flying { get; private set; }
-        public int Landed { get; private set; }
-        /// <summary>How many real brollies one newly released drawn brolly stands for.</summary>
+        /// <summary>Most drawn in the mud at once. Later ones slip in beside a neighbour and join its bundle.</summary>
+        public const int LandedCap = 1200;
+        const float FlyingMost = 2500; const int Showy = 10;                                // splashes a frame; every other hit still answers with its own motion
+
+        public int Flying => fly.Count;
+        public int Landed => mud.Count;
+        /// <summary>How many real brollies one newly released drawn brolly stands for (rounded up; bundles differ by one to keep the sum exact).</summary>
         public int Mult { get; private set; } = 1;
-        /// <summary>Last-one moment and finale: everything in the sky sails away, nothing new arrives.</summary>
+        /// <summary>Last-one moment and finale: everything in the sky sails away, nothing new arrives. Reset turns it off.</summary>
         public bool Emptying { get; set; }
 
         enum S : byte { Free, Fly, Fall, Mud }
-        struct B { public S State; public int Gen, Kind, Count; public Vector3 Pos, Vel; public float Seed, Age, Fold, Flash, MarkedUntil; public bool Claimed; public Quaternion Rot; }
-        readonly B[] all = new B[Max]; float[] owed = new float[12]; int cursor;
+        struct B
+        {
+            public S State; public bool Claimed, Still, Whistles; public int Gen, Kind, Count, At;   // At: place in its list
+            public Vector3 Pos, Vel; public float Seed, Size, Age, Fold, Flash, MarkedUntil;
+            public BrollyWind.Rider Ride; public float Rise, Tumble; public bool InsideOut;
+            public Vector3 From, Kick, Axis, Foot; public Quaternion Rot, Rest; public float Fall, Up, FoldFrom, Wobble; public int Cell;
+        }
+        /// <summary>A dense list of slots with constant-time removal.</summary>
+        sealed class Set
+        {
+            public readonly int[] Slots = new int[Max]; public int Count;
+            public void Add(B[] all, int i) { all[i].At = Count; Slots[Count++] = i; }
+            public void Remove(B[] all, int i) { int at = all[i].At, last = Slots[--Count]; Slots[at] = last; all[last].At = at; }
+        }
+
+        readonly B[] all = new B[Max]; readonly Set fly = new Set(), fall = new Set(), mud = new Set(); readonly int[] free = new int[Max]; int freeCount;
+        readonly Matrix4x4[] at = new Matrix4x4[Max]; readonly BrollyWind wind = new BrollyWind(); readonly BrollyPlots plots = new BrollyPlots();
+        readonly float[] owed = new float[12], weight = new float[12], flockAt = new float[12];
+        int shows;
 
         static int Id(int i, int gen) => (gen << 12) | i;
-        bool Get(int id, out int i) { i = id & 4095; return id >= 0 && all[i].State != S.Free && (all[i].Gen << 12 | i) == id; }
+        bool Get(int id, out int i) { i = id & 4095; return id >= 0 && all[i].State != S.Free && Id(i, all[i].Gen) == id; }
 
-        public void Reset() { for (int i = 0; i < Max; i++) all[i].State = S.Free; System.Array.Clear(owed, 0, owed.Length); Flying = Landed = 0; }
+        public BrollyField() { Clear(); }
+        void Clear() { fly.Count = fall.Count = mud.Count = 0; freeCount = Max; for (int i = 0; i < Max; i++) { all[i].State = S.Free; free[i] = Max - 1 - i; } }
+
+        /// <summary>New place: clean water, and a sky that looks as if it had been blowing for a while.</summary>
+        public void Reset()
+        {
+            Clear(); Emptying = false; System.Array.Clear(owed, 0, owed.Length); System.Array.Clear(weight, 0, weight.Length); plots.Reset(Game.I.P.place); wind.Reset(Game.I.P.place);
+            float m = Bundle(); if (!Game.I.P.OnlyRedLeft) for (int k = 0; k < Game.I.P.kinds; k++) { float n = (float)Game.I.P.VaneRate(k) / m * wind.Seconds(Economy.Kinds[k].Speed) * .92f; while (n >= 1) n -= Flock(k, Mathf.Min((int)n, FlockSize(k, m)), m, Random.Range(.02f, .94f)); flockAt[k] = FlockSize(k, m); owed[k] = flockAt[k] * Random.value; }
+        }
+
+        /// <summary>The fewest real brollies each drawn one must stand for, so neither the eye nor the pool overflows.</summary>
+        float Bundle() { float m = Mathf.Max(1, (float)Game.I.P.TotalRate / Mathf.Min(VisualCapPerSecond, FlyingMost / wind.Seconds(1))); Mult = Mathf.CeilToInt(m - .001f); return m; }
+        static int FlockSize(int kind, float m) { float r = (float)Game.I.P.VaneRate(kind) / m; return Mathf.Clamp(Mathf.RoundToInt((1 + r * 1.6f) * Random.Range(.6f, 1.6f)), 1, 18); }
+
+        // ---------------------------------------------------------------- time
 
         public void Tick(float dt)
         {
-            var g = Game.I; var p = g.P; float total = (float)p.TotalRate; Mult = Mathf.Max(1, Mathf.CeilToInt(total / VisualCapPerSecond));
-            if (!Emptying && !p.OnlyRedLeft) for (int k = 0; k < p.kinds; k++) { owed[k] += (float)p.VaneRate(k) / Mult * dt; while (owed[k] >= 1) { owed[k]--; Spawn(k); } }
-            Flying = Landed = 0;
-            for (int i = 0; i < Max; i++)
-            {
-                ref var b = ref all[i]; if (b.State == S.Free) continue;
-                b.Age += dt; b.Flash = Mathf.Max(0, b.Flash - dt * 6);
-                if (b.State == S.Fly)
+            if (dt <= 0) return;
+            var g = Game.I; shows = 0; wind.Tick(dt, g.Place.Gust, g.Player.Pos);
+            float m = Bundle();
+            if (!Emptying && !g.P.OnlyRedLeft)
+                for (int k = 0; k < g.P.kinds; k++)
                 {
-                    Flying++; b.Pos += b.Vel * dt + new Vector3(0, Mathf.Sin(b.Age * 1.7f + b.Seed * 9) * .9f * dt, 0);
-                    b.Rot = Quaternion.Euler(Mathf.Sin(b.Age * 1.3f + b.Seed * 20) * 14, b.Age * 40 * (b.Seed - .5f), -18 + Mathf.Sin(b.Age + b.Seed * 7) * 12);
-                    if (b.Pos.x > Layout.SkyHalfWidth) b.State = S.Free;
+                    owed[k] = Mathf.Min(owed[k] + (float)g.P.VaneRate(k) / m * dt, 60); if (flockAt[k] < 1) flockAt[k] = FlockSize(k, m);
+                    if (owed[k] >= flockAt[k]) { owed[k] -= Flock(k, (int)flockAt[k], m, 0); flockAt[k] = FlockSize(k, m); }
                 }
-                else if (b.State == S.Fall)
-                {
-                    b.Vel.y -= 24 * dt; b.Pos += b.Vel * dt; b.Fold = Mathf.Min(1, b.Fold + dt * 9); b.Rot = Quaternion.Slerp(b.Rot, Quaternion.Euler(176, b.Seed * 360, 8 * (b.Seed - .5f)), 1 - Mathf.Exp(-9 * dt));
-                    if (b.Pos.y < .42f) { b.Pos.y = .3f; b.State = S.Mud; Fx.Splash(b.Pos, 1); g.Place.Ripple(b.Pos, .6f); Sfx.At("thunk", b.Pos); }
-                }
-                else Landed++;
-            }
+            for (int n = fly.Count - 1; n >= 0; n--) Fly(fly.Slots[n], dt);
+            for (int n = fall.Count - 1; n >= 0; n--) Fall(fall.Slots[n], dt);
+            for (int n = mud.Count - 1; n >= 0; n--) { int i = mud.Slots[n]; if (!all[i].Still) Stand(i, dt); }
         }
-        void Spawn(int k)
+
+        /// <summary>Lets a flock of one kind go, all on the same ribbon of wind. progress above 0 puts it somewhere along its way already.</summary>
+        int Flock(int kind, int count, float m, float progress)
         {
-            for (int n = 0; n < Max; n++)
+            int flock = wind.NewFlock(kind, count); var d = Economy.Kinds[kind]; int made = 0;
+            for (int j = 0; j < count && freeCount > 0; j++, made++)
             {
-                cursor = (cursor + 1) % Max; ref var b = ref all[cursor]; if (b.State != S.Free) continue;
-                var d = Economy.Kinds[k]; float z = Random.Range(Layout.SkyNear, Layout.SkyFar);
-                b = new B { State = S.Fly, Gen = (b.Gen + 1) & 0x3FFFF, Kind = k, Count = Mult, Seed = Random.value, Pos = new Vector3(-Layout.SkyHalfWidth, Random.Range(Layout.SkyLow, Layout.SkyHigh), z), Vel = new Vector3(9 * d.Speed * Random.Range(.8f, 1.2f), 0, 0), Rot = Quaternion.identity }; return;
+                int i = free[--freeCount]; ref var b = ref all[i]; weight[kind] += m; int stands = Mathf.Max(1, (int)(weight[kind] + .001f)); weight[kind] -= stands;
+                b = new B { State = S.Fly, Gen = (b.Gen + 1) & 0x3FFFF, Kind = kind, Count = stands, Seed = Random.value, Size = d.Size, Cell = -1, Ride = wind.Board(flock, j, d.Speed, progress), Age = progress > 0 ? 9 : 0, Tumble = -Random.Range(2f, 12f) };
+                b.Pos = wind.Path(b.Ride, b.Ride.Along, b.Age, d.Flutter); fly.Add(all, i); at[i] = default;
             }
+            return Mathf.Max(1, made);
+        }
+
+        void Fly(int i, float dt)
+        {
+            ref var b = ref all[i]; var d = Economy.Kinds[b.Kind]; var g = Game.I; b.Age += dt;
+            b.Ride.Along += wind.Pace(b.Ride) * dt;
+            var p = wind.Path(b.Ride, b.Ride.Along, b.Age, d.Flutter); float show = Mathf.Min(Smooth(b.Age / 1.6f), wind.Show(b.Ride.Along));
+            if (Emptying || b.Rise > 0) { b.Rise += dt; float r = Mathf.Max(0, b.Rise - b.Seed * 1.6f); p += new Vector3(.5f, 1, .25f) * (2.6f * r * r); show *= 1 - Smooth((p.y - 70) / 60); }
+            var v = (p - b.Pos) / dt; b.Vel = Vector3.Lerp(b.Vel, v, 1 - Mathf.Exp(-8 * dt)); b.Pos = p;
+            if (wind.Over(b.Ride.Along) || p.y > 130) { Free(i, fly); return; }
+
+            // now and then one loses its footing and goes right over
+            float fold = 0, turn = 0, rough = wind.Rough * d.Flutter * (.35f + 1.3f * g.Place.Gust);
+            b.Tumble += dt * (b.Tumble < 0 ? rough : 1 / 1.15f);
+            if (b.Tumble >= 1) { b.Tumble = -Random.Range(5f, 16f); b.InsideOut = false; }
+            else if (b.Tumble > 0)
+            {
+                if (b.Tumble - dt * 2 <= 0) b.InsideOut = wind.Rough > 1.5f && b.Seed * 7 % 1 < .5f;
+                float q = b.Tumble; turn = (q * q * (3 - 2 * q)) * 2 * Mathf.PI; fold = b.InsideOut ? -1.05f * Mathf.Sin(Mathf.Min(1, q * 1.25f) * Mathf.PI) : .28f * Mathf.Sin(q * Mathf.PI);
+            }
+            b.Fold = fold; b.Flash = 0;
+
+            // the canopy leads, the handle trails, and it swings like a bell
+            float sway = b.Age * (1.1f + .5f * b.Seed) * Mathf.Sqrt(d.Flutter) + b.Seed * 20, swing = .20f * d.Flutter * (1 + g.Place.Gust);
+            var away = new Vector3(b.Pos.x - g.Player.Pos.x, 0, b.Pos.z - g.Player.Pos.z); float far = Mathf.Sqrt(away.x * away.x + away.z * away.z) + .01f;
+            float ease = b.Rise > 0 ? Mathf.Exp(-b.Rise) : 1, lean = wind.Lean * ease, open = .16f * ease / far;
+            var up = new Vector3(b.Vel.x * lean + away.x * open + Mathf.Sin(sway) * swing, 1, b.Vel.z * lean + away.z * open + Mathf.Sin(sway * .83f + 2) * swing * 1.5f).normalized;
+            if (turn > 0) { var ahead = new Vector3(b.Vel.x, 0, b.Vel.z).normalized; float c = Mathf.Cos(turn), s = Mathf.Sin(turn); up = (up * c + ahead * s).normalized; }
+            at[i] = Basis(b.Pos, up, b.Age * (b.Seed - .5f) * 1.5f + b.Seed * 9, b.Size * show);
+        }
+
+        static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3 - 2 * t); }
+        /// <summary>A matrix with this up, turned by yaw around it.</summary>
+        static Matrix4x4 Basis(Vector3 pos, Vector3 up, float yaw, float size)
+        {
+            var a = Mathf.Abs(up.z) < .95f ? new Vector3(up.y, -up.x, 0) : new Vector3(0, up.z, -up.y); a /= Mathf.Sqrt(a.x * a.x + a.y * a.y + a.z * a.z); var b = Vector3.Cross(a, up);
+            float c = Mathf.Cos(yaw), s = Mathf.Sin(yaw); Vector3 x = (a * c + b * s) * size, z = Vector3.Cross(x, up), y = up * size;
+            Matrix4x4 m; m.m00 = x.x; m.m10 = x.y; m.m20 = x.z; m.m30 = 0; m.m01 = y.x; m.m11 = y.y; m.m21 = y.z; m.m31 = 0; m.m02 = z.x; m.m12 = z.y; m.m22 = z.z; m.m32 = 0; m.m03 = pos.x; m.m13 = pos.y; m.m23 = pos.z; m.m33 = 1; return m;
+        }
+
+        void Free(int i, Set from) { if (all[i].Cell >= 0) plots.Leave(all[i].Cell); from.Remove(all, i); all[i].State = S.Free; free[freeCount++] = i; }
+
+        // ---------------------------------------------------------------- coming down
+
+        const float Gravity = 30, Snap = .09f;
+
+        void Fall(int i, float dt)
+        {
+            ref var b = ref all[i]; b.Age += dt; float t = b.Age, k = Mathf.Min(1, t / b.Fall);
+            b.Flash = Mathf.Exp(-t * 4.5f); b.Fold = t < Snap ? Mathf.Lerp(b.FoldFrom, 1.14f, t / Snap * (2 - t / Snap)) : 1 + .14f * Mathf.Cos((t - Snap) * 38) * Mathf.Exp(-(t - Snap) * 9);
+            var was = b.Pos; float glide = k * (.45f + .55f * k);
+            b.Pos = new Vector3(Mathf.Lerp(b.From.x, b.Foot.x, glide), b.From.y + b.Up * t - .5f * Gravity * t * t, Mathf.Lerp(b.From.z, b.Foot.z, glide)) + b.Kick * (t * Mathf.Exp(-3.2f * t) * (1 - k));
+            b.Vel = (b.Pos - was) / dt; if (b.Whistles && b.Vel.y < -4) { b.Whistles = false; Sfx.At("whistle", b.Pos, .6f, 1.2f - .2f * b.Size); }
+            if (k >= 1) { Land(i); return; }
+            // spun by the boot, then the spike finds its way down
+            var spun = Quaternion.AngleAxis(260 * (1 - Mathf.Exp(-3.4f * t)), b.Axis) * b.Rot; var aim = Quaternion.FromToRotation(b.Rest * Vector3.up, Vector3.Slerp(b.Vel.normalized, b.Rest * Vector3.up, k * k * k)) * b.Rest * Quaternion.Euler(0, 500 * (b.Fall - t), 0);
+            var r = Quaternion.Slerp(spun, aim, Smooth((t - .12f) / Mathf.Min(.5f, b.Fall * .6f))); float fast = Mathf.Clamp01(-b.Vel.y / 34), punch = 1 + .30f * Mathf.Exp(-t * 16);
+            at[i] = Matrix4x4.TRS(b.Pos, r, new Vector3(1 - .12f * fast, 1 + .22f * fast, 1 - .12f * fast) * (b.Size * punch));
+            if (fast > .55f && (i + (int)(b.Age * 60)) % 3 == 0 && shows < Showy) { var tail = b.Pos - b.Vel.normalized * (b.Size * .9f); Fx.Streak(tail, tail - b.Vel * .035f, Color.Lerp(BrollyLook.Tint(b.Kind), Color.white, .55f), .05f * b.Size, .16f); }
+        }
+
+        void Land(int i)
+        {
+            ref var b = ref all[i]; var g = Game.I; var foot = b.Foot;
+            if (shows++ < Showy) { Fx.Splash(foot, .8f + .3f * b.Size); Fx.Ring(foot, b.Size); g.Place.Ripple(foot, .55f); }
+            Sfx.At("thunk", foot, 1, 1.15f - .15f * b.Size);
+            if (mud.Count >= LandedCap && Neighbour(foot, out int n))
+            {   // full: it slides in beside another, which takes over what it stood for
+                all[n].Count += b.Count; all[n].Age = 0; all[n].Wobble = .22f; all[n].Still = false; Free(i, fall); return;
+            }
+            fall.Remove(all, i); b.State = S.Mud; b.Age = 0; b.Still = false; b.Flash = 0; b.Wobble = .30f + .12f * b.Seed; b.Axis = Vector3.Cross(Vector3.up, new Vector3(b.Vel.x + b.Seed - .5f, 0, b.Vel.z + .1f)).normalized; mud.Add(all, i); Stand(i, 0);
+        }
+
+        /// <summary>In the mud: plunges, springs back, quivers and goes still with its handle in the air and its cloth a little loose.</summary>
+        void Stand(int i, float dt)
+        {
+            ref var b = ref all[i]; b.Age += dt; float t = b.Age, ring = Mathf.Exp(-4.2f * t);
+            var r = Quaternion.AngleAxis(b.Wobble * Mathf.Rad2Deg * ring * Mathf.Sin(t * 27 + .9f), b.Axis) * b.Rest; float size = b.Size * (1 + .05f * Mathf.Log(Mathf.Max(1, (float)b.Count / Mult), 2));
+            b.Fold = .975f - .08f * b.Seed - ring * .34f * Mathf.Abs(Mathf.Sin(t * 13.5f)) * (b.Wobble / .36f); float sunk = -.12f - .16f * Mathf.Exp(-11 * t) + .05f * ring * Mathf.Sin(t * 22);
+            b.Pos = new Vector3(b.Foot.x, sunk, b.Foot.z) - r * Vector3.up * (BrollyLook.TipY * size); b.Vel = default;
+            at[i] = Matrix4x4.TRS(b.Pos, r, new Vector3(size, size * (1 - .10f * Mathf.Exp(-13 * t)), size)); b.Still = t > 1.5f;
+        }
+
+        bool Neighbour(Vector3 p, out int best)
+        {
+            best = -1; float bd = 1e9f;
+            for (int n = 0; n < mud.Count; n++) { int i = mud.Slots[n]; float d = (all[i].Foot - p).sqrMagnitude + (all[i].Claimed ? 400 : 0); if (d < bd) { bd = d; best = i; } }
+            return best >= 0;
         }
 
         // ---------------------------------------------------------------- shooting
-        /// <summary>Flying, unmarked brollies within radius metres of the aim line, closest to the line first. Returns how many ids were written.</summary>
+
+        readonly float[] score = new float[256];
+        /// <summary>Flying, unmarked brollies within radius metres of the aim line (their own size and a little kindness included), closest to the line first. Returns how many ids were written.</summary>
         public int Aim(Vector3 origin, Vector3 dir, float radius, int max, int[] ids)
         {
-            int n = 0; max = Mathf.Min(max, ids.Length);
-            for (int i = 0; i < Max; i++)
+            int n = 0; max = Mathf.Min(max, Mathf.Min(ids.Length, score.Length)); float now = Clock.Now; if (max <= 0) return 0;
+            for (int q = 0; q < fly.Count; q++)
             {
-                ref var b = ref all[i]; if (b.State != S.Fly || b.MarkedUntil > Clock.Now) continue;
-                var to = b.Pos - origin; float along = Vector3.Dot(to, dir); if (along < 2) continue;
-                float off = (to - dir * along).sqrMagnitude; if (off > radius * radius) continue;
-                int at = n; while (at > 0 && score[at - 1] > off) at--;
-                if (at >= max) continue;
-                for (int q = Mathf.Min(n, max - 1); q > at; q--) { ids[q] = ids[q - 1]; score[q] = score[q - 1]; }
-                ids[at] = Id(i, b.Gen); score[at] = off; if (n < max) n++;
+                int i = fly.Slots[q]; ref var b = ref all[i]; float x = b.Pos.x - origin.x, y = b.Pos.y - origin.y, z = b.Pos.z - origin.z, along = x * dir.x + y * dir.y + z * dir.z; if (along < 2) continue;
+                float reach = radius + b.Size * .6f + along * .015f, off = x * x + y * y + z * z - along * along; if (off > reach * reach || b.MarkedUntil > now || b.Age < .4f) continue;
+                if (n == max && off >= score[n - 1]) continue;
+                int at0 = n < max ? n++ : n - 1; while (at0 > 0 && score[at0 - 1] > off) { score[at0] = score[at0 - 1]; ids[at0] = ids[at0 - 1]; at0--; }
+                ids[at0] = Id(i, b.Gen); score[at0] = off;
             }
             return n;
         }
-        readonly float[] score = new float[256];
         /// <summary>A boot is on its way to this one: Aim skips it for a while.</summary>
         public void Mark(int id, float seconds) { if (Get(id, out int i)) all[i].MarkedUntil = Clock.Now + seconds; }
         /// <summary>Still in the sky?</summary>
@@ -87,53 +206,103 @@ namespace Bumbershooter
         public Vector3 PosOf(int id) => all[id & 4095].Pos;
         public Vector3 VelOf(int id) => all[id & 4095].Vel;
         public int KindOf(int id) => all[id & 4095].Kind;
+        /// <summary>Where it will be in so many seconds if nothing hits it: throw the boot there.</summary>
+        public Vector3 Predict(int id, float seconds)
+        {
+            ref var b = ref all[id & 4095]; if (b.State != S.Fly) return b.Pos;
+            float flutter = Economy.Kinds[b.Kind].Flutter; var now = wind.Path(b.Ride, b.Ride.Along, b.Age, flutter); return b.Pos + wind.Path(b.Ride, b.Ride.Along + wind.Pace(b.Ride) * seconds, b.Age + seconds, flutter) - now;
+        }
+
         /// <summary>A boot landed on it: snaps shut, spins, drops point first and sticks in the mud. Returns the bundle it stood for (0 if too late).</summary>
         public int Hit(int id, Vector3 push, bool mine)
         {
             if (!Get(id, out int i) || all[i].State != S.Fly) return 0;
-            ref var b = ref all[i]; b.State = S.Fall; b.Flash = 1; b.Vel = b.Vel * .3f + push * 4 + Vector3.up * 2;
-            Sfx.At("fwip", b.Pos); Fx.Snap(b.Pos, BrollyLook.Tint(b.Kind)); return b.Count;
+            ref var b = ref all[i]; fly.Remove(all, i); b.State = S.Fall; b.Age = 0; b.Flash = 1; b.Whistles = mine; b.FoldFrom = Mathf.Min(b.Fold, .5f); b.From = b.Pos; b.Rot = at[i].ValidTRS() ? at[i].rotation : Quaternion.identity;
+            push = Vector3.ClampMagnitude(push, 1.5f); b.Kick = push * 9; b.Up = 5 + 3 * b.Seed; var axis = Vector3.Cross(Vector3.up, push); b.Axis = axis.sqrMagnitude > .01f ? axis.normalized : Vector3.right;
+            var full = mud.Count + fall.Count >= LandedCap && Neighbour(new Vector3(b.Pos.x, 0, b.Pos.z), out int n) ? all[n].Foot + new Vector3(.3f, 0, .2f) : (Vector3?)null;
+            b.Foot = full ?? plots.Find(b.Pos, push, Game.I.Player.Pos, wind.Around, out b.Cell);
+            b.Rest = Quaternion.Euler(180 + (b.Seed * 17 % 1 - .5f) * 32, b.Seed * 360, (b.Seed * 31 % 1 - .5f) * 32);
+            float down = b.From.y - (BrollyLook.TipY * b.Size - .05f); b.Fall = (b.Up + Mathf.Sqrt(b.Up * b.Up + 2 * Gravity * Mathf.Max(.5f, down))) / Gravity; fall.Add(all, i);
+            Sfx.At("fwip", b.Pos, mine ? 1 : .7f, 1.12f - .12f * b.Size);
+            if (shows++ < Showy) Fx.Snap(b.Pos, BrollyLook.Tint(b.Kind), b.Size);
+            return b.Count;
         }
-        /// <summary>Somewhere worth aiming at: a brolly in a busy patch (for the crew). False when the sky is empty.</summary>
+
+        /// <summary>Somewhere worth aiming at: a brolly in a busy patch (for the crew), and one that has already been past you, so the fresh ones are yours. False when there is none.</summary>
         public bool Crowd(float random01, out Vector3 pos, out Vector3 vel)
-        {
-            int s = (int)(random01 * (Max - 1));
-            for (int n = 0; n < Max; n++) { int i = (s + n) % Max; if (all[i].State == S.Fly && all[i].MarkedUntil <= Clock.Now && Mathf.Abs(all[i].Pos.x) < 45) { pos = all[i].Pos; vel = all[i].Vel; return true; } }
-            pos = vel = default; return false;
+        {   // a handful of candidates, the one with the most company wins
+            int best = -1, most = -1; float now = Clock.Now;
+            for (int c = 0; c < 12 && fly.Count > 0; c++)
+            {
+                int q = (int)((random01 + c * .618f) % 1 * fly.Count), i = fly.Slots[q]; ref var b = ref all[i]; if (b.MarkedUntil > now || wind.Gone(b.Ride.Along) < .36f + .44f * b.Seed) continue;
+                var away = b.Pos - Game.I.Player.Pos; if (Mathf.Abs(b.Pos.x) > 52 && !wind.Around || away.sqrMagnitude > 70 * 70) continue;
+                int company = 0; for (int s = -9; s <= 9; s++) { int o = q + s; if (o >= 0 && o < fly.Count && (all[fly.Slots[o]].Pos - b.Pos).sqrMagnitude < 36) company++; }
+                if (company > most) { most = company; best = i; }
+            }
+            if (best < 0) { pos = vel = default; return false; }
+            pos = all[best].Pos; vel = all[best].Vel; return true;
         }
 
         // ---------------------------------------------------------------- fetching
+
         /// <summary>Nearest landed brolly nobody is fetching yet. It is yours until you Take or Unclaim it.</summary>
         public bool ClaimNearest(Vector3 from, out int id, out Vector3 pos)
         {
             int best = -1; float bd = 1e9f;
-            for (int i = 0; i < Max; i++) if (all[i].State == S.Mud && !all[i].Claimed) { float d = (all[i].Pos - from).sqrMagnitude; if (d < bd) { bd = d; best = i; } }
+            for (int n = 0; n < mud.Count; n++) { ref var b = ref all[mud.Slots[n]]; if (b.Claimed) continue; float x = b.Foot.x - from.x, z = b.Foot.z - from.z, d = x * x + z * z; if (d < bd) { bd = d; best = mud.Slots[n]; } }
             if (best < 0) { id = -1; pos = default; return false; }
-            all[best].Claimed = true; id = Id(best, all[best].Gen); pos = all[best].Pos; return true;
+            all[best].Claimed = true; id = Id(best, all[best].Gen); pos = all[best].Foot; return true;
         }
         public void Unclaim(int id) { if (Get(id, out int i)) all[i].Claimed = false; }
         /// <summary>Pulls it out of the mud. Count 0 if it is gone.</summary>
         public Picked Take(int id)
         {
             if (!Get(id, out int i) || all[i].State != S.Mud) return default;
-            all[i].State = S.Free; return new Picked { Kind = all[i].Kind, Count = all[i].Count };
+            var p = new Picked { Kind = all[i].Kind, Count = all[i].Count }; Free(i, mud); return p;
         }
 
         // ---------------------------------------------------------------- drawing
+
+        const int Extras = 2048, Buckets = BrollyLook.Kinds * BrollyLook.Details;
+        readonly int[] xk = new int[Extras]; readonly Matrix4x4[] xm = new Matrix4x4[Extras]; readonly Vector4[] xi = new Vector4[Extras]; int extra;
+        readonly Matrix4x4[] outM = new Matrix4x4[Max + Extras]; readonly Vector4[] outI = new Vector4[Max + Extras]; readonly byte[] bucket = new byte[Max + Extras]; readonly int[] start = new int[Buckets + 1], fill = new int[Buckets];
+        const byte Unseen = 255;
+
         /// <summary>Queues one extra brolly for this frame only (on a frog's back, sailing into the Stand). inst: see BrollyLook. Call before Draw runs in LateUpdate.</summary>
-        public void DrawExtra(int kind, Matrix4x4 m, Vector4 inst) { if (extra < xm.Length) { xk[extra] = kind; xm[extra] = m; xi[extra++] = inst; } }
-        readonly int[] xk = new int[2048]; readonly Matrix4x4[] xm = new Matrix4x4[2048]; readonly Vector4[] xi = new Vector4[2048]; int extra;
-        readonly Matrix4x4[] bm = new Matrix4x4[Max]; readonly Vector4[] bi = new Vector4[Max];
+        public void DrawExtra(int kind, Matrix4x4 m, Vector4 inst) { if (extra < Extras) { xk[extra] = kind; xm[extra] = m; xi[extra++] = inst; } }
+
+        Vector3 eye, look; float spread, sharp; bool warm;
+        /// <summary>Which mesh it deserves, or Unseen if neither the camera nor its reflection in the water can see it.</summary>
+        byte Sort(int kind, in Matrix4x4 m, float size)
+        {
+            float x = m.m03 - eye.x, y = m.m13 - eye.y, z = m.m23 - eye.z, d2 = x * x + y * y + z * z, r = size * 1.8f + 1;
+            if (!Seen(x, y, z, d2, r)) { float my = -m.m13 - eye.y; if (!Seen(x, my, z, x * x + my * my + z * z, r)) return Unseen; }
+            float near = sharp * size / Mathf.Sqrt(d2 + .01f); return (byte)(kind * BrollyLook.Details + (near > 1 / 4.5f ? 3 : near > 1 / 14f ? 2 : near > 1 / 40f ? 1 : 0));
+        }
+        bool Seen(float x, float y, float z, float d2, float r) { float along = x * look.x + y * look.y + z * look.z; if (along < -r) return false; float side = along * spread + r * 1.6f; return d2 - along * along < side * side; }
+
         public void Draw()
         {
-            for (int k = 0; k < 14; k++)
-            {
-                int n = 0;
-                if (k < 12) { float size = Economy.Kinds[k].Size; for (int i = 0; i < Max; i++) if (all[i].State != S.Free && all[i].Kind == k) { bm[n] = Matrix4x4.TRS(all[i].Pos, all[i].Rot, Vector3.one * size); bi[n++] = new Vector4(all[i].Fold, all[i].Flash, all[i].Seed, all[i].State == S.Fly ? 1 : 0); } }
-                for (int e = 0; e < extra && n < Max; e++) if (xk[e] == k) { bm[n] = xm[e]; bi[n++] = xi[e]; }
-                if (n > 0) BrollyLook.Draw(k, true, bm, bi, n);
-            }
+            BrollyLook.Tick(); if (!warm) { warm = true; BrollyLook.Warm(); }
+            var cam = Game.I.Cam; eye = cam.transform.position; look = cam.transform.forward; float tan = Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad); spread = tan * Mathf.Sqrt(1 + cam.aspect * cam.aspect); sharp = .637f / tan * (Quality.Level == 0 ? .55f : 1);
+            System.Array.Clear(fill, 0, Buckets);
+            int n = 0; n = Sort(fly, n); n = Sort(fall, n); n = Sort(mud, n); int own = n;
+            for (int e = 0; e < extra; e++) { var up = xm[e].GetColumn(1); byte s = bucket[n++] = Sort(xk[e], xm[e], Mathf.Sqrt(up.x * up.x + up.y * up.y + up.z * up.z)); if (s != Unseen) fill[s]++; }
+            start[0] = 0; for (int s = 0; s < Buckets; s++) { start[s + 1] = start[s] + fill[s]; fill[s] = start[s]; }
+            n = 0; float gust = Game.I.Place.Gust; n = Place(fly, n, .45f + .55f * gust); n = Place(fall, n, 1); n = Place(mud, n, .12f + .5f * gust);
+            for (int e = 0; e < extra; e++) { byte s = bucket[own + e]; if (s == Unseen) continue; outM[fill[s]] = xm[e]; outI[fill[s]++] = xi[e]; }
+            for (int s = 0; s < Buckets; s++) if (start[s + 1] > start[s]) BrollyLook.Draw(s / BrollyLook.Details, s % BrollyLook.Details, outM, outI, start[s], start[s + 1] - start[s]);
             extra = 0;
+        }
+        int Sort(Set set, int n) { for (int q = 0; q < set.Count; q++) { int i = set.Slots[q]; byte s = bucket[n++] = Sort(all[i].Kind, at[i], all[i].Size); if (s != Unseen) fill[s]++; } return n; }
+        int Place(Set set, int n, float flutter)
+        {
+            for (int q = 0; q < set.Count; q++)
+            {
+                byte s = bucket[n++]; if (s == Unseen) continue; int i = set.Slots[q]; ref var b = ref all[i];
+                outM[fill[s]] = at[i]; outI[fill[s]++] = new Vector4(b.Fold, b.Flash, b.Seed, Mathf.Min(1, flutter * Economy.Kinds[b.Kind].Flutter));
+            }
+            return n;
         }
     }
 }

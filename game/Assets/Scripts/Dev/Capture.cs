@@ -55,7 +55,7 @@ namespace Bumbershooter.Dev
 
         void Surface()
         {
-            if (rt) rt.Release(); rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 }; rt.Create();
+            if (rt) rt.Release(); rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 }; rt.Create();
             tex = new Texture2D(w, h, TextureFormat.RGB24, false); g.Cam.targetTexture = rt; g.Cam.aspect = (float)w / h; g.Ui.SetCapture(g.Cam);
         }
 
@@ -118,7 +118,7 @@ namespace Bumbershooter.Dev
 
         void Grab()
         {
-            g.Cam.targetTexture = rt; g.Cam.Render();
+            g.Cam.targetTexture = rt; g.Cam.Render(); g.Ui.Photograph();
             var was = RenderTexture.active; RenderTexture.active = rt; tex.ReadPixels(new Rect(0, 0, w, h), 0, 0, false); tex.Apply(false); RenderTexture.active = was;
         }
 

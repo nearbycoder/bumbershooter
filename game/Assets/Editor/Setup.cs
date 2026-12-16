@@ -43,6 +43,7 @@ namespace BumbershooterEditor
                 EditorSceneManager.SaveScene(EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single), Scene);
                 AssetDatabase.Refresh();
             }
+            PipelineSetup.Apply();
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(Scene, true) };
             AssetDatabase.SaveAssets();
         }
