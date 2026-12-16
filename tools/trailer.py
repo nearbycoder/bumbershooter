@@ -14,7 +14,7 @@ B, R, G, E = 240 / 92, 2.4, 120 / 116, 240 / 108                # one bar in Sog
 
 # take, seconds, how to find the in point: a time in the take, or (sound, seconds into the cut it should be heard at)
 CUTS = [
-    ('open', 1.5 * B, .4), ('fire', B, ('fire', 2.1)), ('hit', B, ('fwip', .4)), ('look', B, ('hop', 1.75)), ('tongue', .7 * B, ('tongue', .6)), ('one', 1.8 * B, ('bank', .45)),
+    ('open', 1.5 * B, .4), ('fire', B, ('fire', 2.1)), ('hit', B, ('fwip', .4)), ('look', B, ('hop', 1.75)), ('tongue', .7 * B, ('tongue', .95)), ('one', 1.8 * B, ('bank', .45)),
     ('volley', B, 1.2), ('kit', B, .55), ('tower', .5 * B, 2.1), ('dot', .5 * B, ('splash_l', .12)),
     ('row', R, .5), ('crew', .5 * R, .6), ('sonic', 1.5 * R, ('sonic', 1.55)),
     ('gale', 2 * G, .25), ('float', 2 * G, 2.4), ('galecrew', G, 1.1),
@@ -31,11 +31,11 @@ EXTRA = [('row', -.5, 'place_0', .5), ('eye', -.6, 'place_0', .45), ('red', .95,
 LOUD = dict(open=1.5, fire=1.5, hit=1.5, look=1.6, tongue=1.6, one=1.4, kit=1.1, sonic=1.1, red=1.2)                                  # boots and frogs over the music; .8 for the rest
 # cut, in, out, what, text, and where (parts of the picture)
 WORDS = [
-    ('open', .5, 2.05, 'strip', 'It has rained for eleven years.', .5, .8), ('open', 2.15, 3.85, 'strip', 'Last night, every umbrella blew away.', .5, .8),
+    ('open', .5, 2.05, 'strip', 'It has rained for eleven years.', .5, .92), ('open', 2.15, 3.85, 'strip', 'Last night, every umbrella blew away.', .5, .92),
     ('one', .55, 1.9, 'strip', "That's one.", .2, .62), ('one', 2.05, 4.6, 'strip', '999,999 to go.', .2, .62),
     ('row', .1, 2.35, 'name', 'Chimney Row', .5, .2), ('gale', .1, 2.02, 'name', 'Gale Point', .5, .2), ('eye', .1, 2.2, 'name', 'The Eye', .5, .2),
-    ('red', 2, 4.6, 'strip', 'Nan would like hers back.', .5, .16),
-    ('red', 5, 12, 'logo', '', .5, .34), ('red', 6.3, 12, 'tag', 'Play free in your browser', .5, .7), ('red', 7.6, 12, 'strip', 'nearbycoder.github.io/bumbershooter', .5, .83),
+    ('red', 2, 4.6, 'strip', 'Nan would like hers back.', .66, .82),
+    ('red', 5, 12, 'logo', '', .6, .34), ('red', 6.3, 12, 'tag', 'Play free in your browser', .6, .7), ('red', 7.6, 12, 'strip', 'nearbycoder.github.io/bumbershooter', .6, .83),
 ]
 INK, CREAM, GOLD, YOLK = '#1c2350', '#fff6dc', '#f9cf58', '#f9c440'
 

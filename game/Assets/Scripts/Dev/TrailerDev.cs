@@ -67,9 +67,8 @@ namespace Bumbershooter.Dev
         {
             if (rolling) age += Clock.Raw;
             for (int i = 0; i < cues.Count; i++) if (rolling && age >= cues[i].at) { var c = cues[i]; cues.RemoveAt(i--); Capture.Call(c.what); }
-            Sail();
         }
-        void LateUpdate() { Move(); Tag(); }
+        void LateUpdate() { Sail(); Move(); Tag(); }           // Sail: the field forgets its extra brollies at every step
 
         // ---------------------------------------------------------------- the camera
         float[][] keys;
@@ -193,7 +192,7 @@ namespace Bumbershooter.Dev
                 var ahead = Quaternion.Euler(0, rig.Yaw, 0) * Vector3.forward; rig.Gaze = Stage + ahead * 5 + Vector3.up * .5f; rig.TongueTip = Stage + ahead * N(13) + Vector3.up * .3f; rig.TongueCurl = .25f; for (int i = 0; i < 40; i++) rig.Apply(.05f);
             }
             else { var m = Models.Spawn(what, set); m.localRotation = turn; Models.Tint(m, Boots.Rubber[index], Boots.Sole[index], Color.white); }
-            if (rig != null) foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if ((r.bounds.center - Stage).sqrMagnitude < 9) r.gameObject.layer = Layer;
+            if (rig != null) foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)) if ((r.bounds.center - Stage).sqrMagnitude < 9) { r.gameObject.layer = Layer; if (r.name != "tongue") r.enabled = true; }          // frogs are drawn by the Herd: here they sit for themselves
             foreach (var r in set.GetComponentsInChildren<Renderer>()) r.gameObject.layer = Layer;
             if (!studio)
             {
