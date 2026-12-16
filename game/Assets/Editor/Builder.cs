@@ -19,7 +19,12 @@ namespace BumbershooterEditor
         public static void Mac() => Build(BuildTarget.StandaloneOSX, "Mac/Bumbershooter.app");
         public static void Web() => Build(BuildTarget.WebGL, "Web");
         public static void Android() => Build(BuildTarget.Android, "Android/Bumbershooter.apk");
-        public static void Ios() => Build(BuildTarget.iOS, "iOS");
+        public static void Ios() { PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK; Build(BuildTarget.iOS, "iOS"); }
+        public static void IosSimulator()
+        {
+            PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK; PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64;
+            try { Build(BuildTarget.iOS, "iOS-Simulator"); } finally { PlayerSettings.iOS.sdkVersion = iOSSdkVersion.DeviceSDK; }
+        }
 
         static void Build(BuildTarget target, string path)
         {

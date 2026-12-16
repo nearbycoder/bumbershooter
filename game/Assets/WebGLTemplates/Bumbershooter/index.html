@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Play {{{ PRODUCT_NAME }}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="A million umbrellas, a boot cannon and a very fast frog. Play Bumbershooter free in your browser.">
+<meta name="theme-color" content="#2b3150">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Cpath d='M-10 2a10 10 0 0 1 20 0q-2.5-2-5 0-2.5-2-5 0-2.5-2-5 0-2.5-2-5 0' fill='%23f2b233'/%3E%3Cpath d='M0 1v7a2 2 0 0 0 4 0' fill='none' stroke='%232b3150' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { --ink: #2b3150; --cream: #fff3dc; --gold: #f2b233 }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+  #game { position: fixed; inset: 0 }
+  canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; background: var(--ink) }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; background: linear-gradient(#3b4a6e, #5f7f8e 58%, #e8c98a 78%, #54707e 78.2%, #2f4258); transition: opacity .7s; overflow: hidden }
+  #load.gone { opacity: 0; pointer-events: none }
+  #load i { position: absolute; top: -12vh; width: 2px; height: 9vh; border-radius: 2px; background: linear-gradient(transparent, #fff9); animation: rain linear infinite }
+  @keyframes rain { to { transform: translate(-9vw, 125vh) } }
+  #top { width: min(44vmin, 300px); overflow: visible; filter: drop-shadow(0 14px 0 #0002); animation: sway 5s ease-in-out infinite alternate }
+  @keyframes sway { from { rotate: -9deg } to { rotate: 9deg } }
+  #top path { transition: fill .3s }
+  #note { position: absolute; bottom: 9vh; left: 8vw; right: 8vw; text-align: center; font: 600 18px/1.4 ui-rounded, "Trebuchet MS", sans-serif; color: var(--cream) }
+  #turn { position: fixed; inset: 0; display: none; place-items: center; background: #2b3150f2; z-index: 3 }
+  #turn svg { width: 30vmin; animation: turn 2.4s ease-in-out infinite }
+  @keyframes turn { 0%, 25% { rotate: 0deg } 60%, 100% { rotate: -90deg } }
+  @media (orientation: portrait) and (pointer: coarse) { #turn { display: grid } }
+  @media (prefers-reduced-motion: reduce) { #load i, #top { animation: none } }
+</style>
+</head>
+<body>
+<div id="game"><canvas id="unity-canvas" tabindex="-1" aria-label="Bumbershooter, the game"></canvas></div>
+<div id="load" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">
+  <svg id="top" viewBox="-110 -110 220 220"></svg>
+  <div id="note" role="status"></div>
+</div>
+<div id="turn" aria-label="Turn your phone sideways"><svg viewBox="-50 -50 100 100"><rect x="-22" y="-40" width="44" height="80" rx="8" fill="#fff3dc"/><rect x="-17" y="-32" width="34" height="62" rx="2" fill="#5f9ca8"/><circle cy="35" r="2.5" fill="#2b3150"/></svg></div>
+<script>
+  // An umbrella seen from above: its eight panels colour in as the game loads.
+  const $ = s => document.querySelector(s), load = $('#load'), top8 = $('#top'), note = $('#note'), canvas = $('#unity-canvas');
+  const at = (r, a) => [r * Math.cos(a), r * Math.sin(a)].map(v => v.toFixed(1)), hues = ['#f2b233', '#fff3dc'];
+  const panels = [...Array(8)].map((_, i) => {
+    const a = i * Math.PI / 4 - Math.PI / 2, b = a + Math.PI / 4, p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    p.setAttribute('d', `M0 0L${at(100, a)}Q${at(84, (a + b) / 2)} ${at(100, b)}Z`); p.setAttribute('fill', '#ffffff26'); p.setAttribute('stroke', '#2b3150'); p.setAttribute('stroke-width', 5); p.setAttribute('stroke-linejoin', 'round');
+    return top8.appendChild(p);
+  });
+  top8.insertAdjacentHTML('beforeend', '<circle r="9" fill="#2b3150"/><circle r="3.5" fill="#f2b233"/>');
+  for (let i = 0; i < 34; i++) { const d = document.createElement('i'); d.style.cssText = `left:${i * 3.4}vw;animation-duration:${.55 + i * 7 % 10 / 22}s;animation-delay:-${i * 13 % 17 / 12}s;opacity:${.25 + i * 5 % 7 / 12}`; load.prepend(d); }
+  const progress = p => { panels.forEach((e, i) => { if (p * 8 > i + .4) e.setAttribute('fill', hues[i % 2]); }); load.setAttribute('aria-valuenow', Math.round(p * 100)); };
+
+  const build = 'Build/', config = {
+    arguments: [],
+    dataUrl: build + '{{{ DATA_FILENAME }}}',
+    frameworkUrl: build + '{{{ FRAMEWORK_FILENAME }}}',
+#if USE_WASM
+    codeUrl: build + '{{{ CODE_FILENAME }}}',
+#endif
+#if SYMBOLS_FILENAME
+    symbolsUrl: build + '{{{ SYMBOLS_FILENAME }}}',
+#endif
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: {{{ JSON.stringify(COMPANY_NAME) }}}, productName: {{{ JSON.stringify(PRODUCT_NAME) }}}, productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+    fullscreenElementID: 'game', devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    showBanner: (msg, type) => { if (type === 'error') fail(msg); else console.warn(msg); }
+  };
+  // Extra player arguments for testing: play/?args=-quality,0
+  const extra = new URLSearchParams(location.search).get('args'); if (extra) config.arguments = extra.split(',');
+  const fail = why => { console.error(why); load.classList.remove('gone'); note.textContent = 'This browser could not start the game. A recent Chrome, Edge, Firefox or Safari with WebGL 2 will.'; };
+
+  if (!document.createElement('canvas').getContext('webgl2')) fail('no WebGL 2');
+  else {
+    const s = document.createElement('script'); s.src = build + '{{{ LOADER_FILENAME }}}'; s.onerror = () => fail('loader missing');
+    s.onload = () => createUnityInstance(canvas, config, p => progress(p)).then(u => { window.game = u; progress(1); setTimeout(() => load.classList.add('gone'), 250); canvas.focus(); }).catch(fail);
+    document.body.append(s);
+  }
+  // Phones: go full screen and stay sideways where the browser allows it.
+  if (matchMedia('(pointer: coarse)').matches) addEventListener('pointerup', async () => { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation.lock('landscape'); } catch { } }, { once: true });
+  addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('keydown', e => { if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); });
+</script>
+</body>
+</html>

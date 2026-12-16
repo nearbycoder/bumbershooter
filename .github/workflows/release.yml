@@ -1,0 +1,97 @@
+# Finishes a draft release. The Unity players are built on a Linux box (tools/unity.sh, tools/package.sh) and uploaded to a
+# draft; this does what needs a Mac: ad-hoc signing, .dmg, the unsigned .ipa, the simulator app. It also makes the AppImage,
+# and starts the Mac and iPhone versions for real and keeps their screenshots.
+#   gh workflow run release.yml -f tag=v1.0.0
+name: Finish a release
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: Draft release to finish, required: true }
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+  N: Bumbershooter
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - run: gh release download "$TAG" -p raw-mac.tar.gz && tar -xzf raw-mac.tar.gz
+      - name: Sign (ad hoc) and pack
+        run: |
+          chmod +x "$N.app/Contents/MacOS/"*
+          codesign --force --deep --sign - "$N.app"
+          codesign --verify --deep --strict "$N.app"
+          lipo -archs "$N.app/Contents/MacOS/"*
+          ditto -c -k --keepParent "$N.app" "$N-Mac.zip"
+          mkdir dmg && cp -R "$N.app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -quiet -volname "$N" -srcfolder dmg -ov -format UDZO "$N-Mac.dmg"
+      - name: Start it
+        run: |
+          mkdir -p shots
+          "$N.app/Contents/MacOS/$N" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "$PWD/shots/player.log" \
+            -bs-shots "$PWD/shots" -bs-script "new;play;ui=on;res=1280x720;wait=4;fire=2;shot=mac" &
+          pid=$!
+          for i in $(seq 90); do kill -0 $pid 2>/dev/null || break; sleep 2; done
+          kill $pid 2>/dev/null || true
+          tail -40 shots/player.log; ls -la shots; test -s shots/mac.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: mac-screens, path: shots }
+      - run: gh release upload "$TAG" --clobber "$N-Mac.zip" "$N-Mac.dmg"
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - name: Unpack the Xcode projects
+        run: |
+          gh release download "$TAG" -p 'raw-ios*.tar.gz'
+          for f in raw-ios*.tar.gz; do tar -xzf "$f"; done
+          chmod -R u+rwX iOS iOS-Simulator
+          find iOS iOS-Simulator -type f \( -name '*.sh' -o -name 'il2cpp*' -o -name 'usymtool*' -o -name 'bee_backend*' -o -name 'process_symbols*' \) -exec chmod +x {} +
+          xcodebuild -version
+      - name: Unsigned app for real iPhones and iPads
+        run: |
+          set -o pipefail
+          xcodebuild -project iOS/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build > device.log 2>&1 || { grep -E "error" device.log | head -40; tail -60 device.log; exit 1; }
+          mkdir -p Payload && cp -R dd/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry "$N-iOS-unsigned.ipa" Payload
+          gh release upload "$TAG" --clobber "$N-iOS-unsigned.ipa"
+      - name: Simulator app
+        run: |
+          xcodebuild -project iOS-Simulator/Unity-iPhone.xcodeproj -scheme Unity-iPhone -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath ds ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 || { grep -E "error" sim.log | head -40; tail -60 sim.log; exit 1; }
+          ditto -c -k --keepParent ds/Build/Products/Release-iphonesimulator/*.app "$N-iOS-Simulator.zip"
+          gh release upload "$TAG" --clobber "$N-iOS-Simulator.zip"
+      - name: Start it on an iPhone simulator
+        run: |
+          mkdir -p shots
+          id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if "iPhone" in x["name"]][-1])')"
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
+          xcrun simctl install "$id" ds/Build/Products/Release-iphonesimulator/*.app
+          xcrun simctl launch "$id" com.nearbycoder.bumbershooter
+          for s in 20 25 30; do sleep $s; xcrun simctl io "$id" screenshot "shots/iphone-$s.png"; done
+          xcrun simctl spawn "$id" launchctl list | grep -i bumbershooter
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: iphone-screens, path: shots }
+
+  appimage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Make the AppImage
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq squashfs-tools
+          gh release download "$TAG" -p "$N-Linux.tar.gz" && tar -xzf "$N-Linux.tar.gz" && mv "$N" AppDir
+          printf '%s\n' '#!/bin/sh' 'HERE="${APPDIR:-$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)}"' 'exec "$HERE/Bumbershooter.x86_64" "$@"' > AppDir/AppRun
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' "Name=$N" 'Comment=A million umbrellas, a boot cannon and a very fast frog' "Exec=$N.x86_64" 'Icon=bumbershooter' 'Categories=Game;' 'Terminal=false' > AppDir/bumbershooter.desktop
+          chmod +x AppDir/AppRun
+          cp site/img/icon-512.png AppDir/bumbershooter.png; cp site/img/icon-512.png AppDir/.DirIcon
+          curl -fsSL -o runtime https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
+          mksquashfs AppDir payload -root-owned -noappend -no-xattrs -comp gzip -b 131072 -quiet
+          cat runtime payload > "$N-x86_64.AppImage"; chmod +x "$N-x86_64.AppImage"
+          gh release upload "$TAG" --clobber "$N-x86_64.AppImage"

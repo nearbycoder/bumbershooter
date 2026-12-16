@@ -19,3 +19,5 @@ __pycache__/
 .DS_Store
 /tools/econsim/obj/
 /tools/econsim/bin/
+/dist/
+/site/play/

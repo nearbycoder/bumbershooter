@@ -2,7 +2,7 @@
 # Runs the Unity 7 editor headless on this project.
 #   tools/unity.sh run <Class.Method> [extra args]   run a static editor method
 #   tools/unity.sh compile                           import and compile only
-#   tools/unity.sh build <linux|windows|mac|web|android|ios>
+#   tools/unity.sh build <linux|windows|mac|web|android|ios|ios-simulator>
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROJECT="${BS_PROJECT:-$ROOT/game}"
@@ -23,6 +23,7 @@ case "$cmd" in
       mac) method=BumbershooterEditor.Builder.Mac; target=(-buildTarget OSXUniversal) ;;
       web) method=BumbershooterEditor.Builder.Web; target=(-buildTarget WebGL) ;;
       android) method=BumbershooterEditor.Builder.Android; target=(-buildTarget Android) ;;
+      ios-simulator) method=BumbershooterEditor.Builder.IosSimulator; target=(-buildTarget iOS) ;;
       ios) method=BumbershooterEditor.Builder.Ios; target=(-buildTarget iOS) ;;
       *) echo "unknown platform $plat"; exit 2 ;;
     esac ;;

@@ -1,0 +1,32 @@
+# Publishes site/ with the playable web build from the latest release (Bumbershooter-Web.zip) as site/play/.
+name: Publish the website
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Add the playable version and the trailer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -p Bumbershooter-Web.zip -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/Bumbershooter-Web.zip" -d site && mv site/Bumbershooter-Web site/play
+          gh release download -p Bumbershooter-Trailer.mp4 -D site/video || echo "::warning::No trailer in the latest release."
+          test -f site/play/index.html
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v5
