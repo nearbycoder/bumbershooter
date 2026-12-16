@@ -77,11 +77,11 @@ namespace Bumbershooter
 
         public void Tick(float dt)
         {
-            float still = place.Clearing; hang = Mathf.MoveTowards(hang, Mathf.SmoothStep(0, 1, still * 1.4f), dt * .7f); var fall = Fall; move += fall * (dt * (1 - hang)) + new Vector3(0, -.05f * dt * hang, 0); if (move.y < -40000) move = Vector3.zero;      // hours on, floats get coarse; nobody sees one frame of rain jump
+            float still = place.Clearing; hang = place.Stage != null ? 0 : Mathf.MoveTowards(hang, Mathf.SmoothStep(0, 1, still * 1.4f), dt * .7f); var fall = Fall; move += fall * (dt * (1 - hang)) + new Vector3(0, -.05f * dt * hang, 0); if (move.y < -40000) move = Vector3.zero;      // hours on, floats get coarse; nobody sees one frame of rain jump
             float age = Clock.Now - struck; FlashPower = 0;
             if (age < 1.1f)
             {   // two stabs and a glow that dies away inside the cloud
-                float f = Mathf.Exp(-age * 16) + (age > .11f ? Mathf.Exp(-(age - .11f) * 9) * .9f : 0) + (age > .34f ? Mathf.Exp(-(age - .34f) * 6) * .4f : 0); FlashPower = f * 2.4f; float l = f * Mathf.Lerp(1.3f, .55f, distance); Flash = new Vector4(l * .92f, l * .86f, l, 1);
+                float f = Mathf.Exp(-age * 16) + (age > .11f ? Mathf.Exp(-(age - .11f) * 9) * .9f : 0) + (age > .34f ? Mathf.Exp(-(age - .34f) * 6) * .4f : 0); if (Player.Calm) f = .22f * Mathf.Sin(age / 1.1f * Mathf.PI); FlashPower = f * 2.4f; float l = f * Mathf.Lerp(1.3f, .55f, distance); Flash = new Vector4(l * .92f, l * .86f, l, 1);
             }
             else Flash = Vector4.zero;
             if (!thundered && age > .5f + distance * 2.4f) { thundered = true; Sfx.At(distance > .45f ? "thunder_far" : "thunder_near", Game.I.Cam.transform.position + FlashDirection * 30, 1 - distance * .45f, Random.Range(.92f, 1.06f)); }
@@ -110,11 +110,12 @@ namespace Bumbershooter
             Fork(foot + Vector3.up * top, top, foot.magnitude * .0048f, Random.Range(-.2f, .2f), 2); var done = a.Done("bolt"); bolt.Clear(); bolt.vertices = done.vertices; bolt.uv = done.uv; bolt.uv2 = done.uv2; bolt.colors = done.colors; bolt.triangles = done.triangles; bolt.RecalculateBounds(); Object.Destroy(done);
         }
 
-        public void Draw(Camera cam)
+        public void Draw(Camera cam, bool rainOnly)
         {
             var m = place.Now; var rp = new RenderParams(rain) { layer = Water.Layer, worldBounds = new Bounds(cam.transform.position, Vector3.one * 200) }; int i = place.Index;
             float share = Mathf.Max(m.Rain, hang * (place.Clearing < .98f ? .35f : 0)) * Quality.Density;
             if (share > .005f) { var f = Fall; rain.SetVector(Move, new Vector4(move.x, move.y, move.z, hang)); rain.SetVector(FallId, f); var c = m.RainColor.linear; c.a = share; rain.SetVector(Tint, c); Graphics.RenderMesh(rp, drops, 0, Matrix4x4.identity); }
+            if (rainOnly) return;
 
             leafMat.SetVector(Amount, new Vector4((.35f + .65f * place.Gust) * Quality.Density, i == 3 ? .13f : .10f)); rp.material = leafMat; rp.layer = 0; Graphics.RenderMesh(rp, leaves, 0, Matrix4x4.identity);
 
@@ -127,7 +128,7 @@ namespace Bumbershooter
                 rp.material = columnMat; rp.layer = 0; Graphics.RenderMesh(rp, column, 0, at); rp.material = swirlMat; rp.layer = Water.Layer; Graphics.RenderMesh(rp, swirl, 0, Matrix4x4.TRS(new Vector3(u.x, 0, u.z), Quaternion.Euler(0, -Clock.Now * 70, 0), new Vector3(u.y * 1.25f, 1, u.y * 1.25f)));
                 var p = petalMat[n++]; p.SetVector(ColumnId, new Vector4(u.x, u.y, u.z, 13)); p.SetVector(Amount, new Vector4(1, .19f)); rp.material = p; rp.layer = 0; Graphics.RenderMesh(rp, petals, 0, Matrix4x4.identity);
             }
-            float age = Clock.Now - struck; if (age < .55f && distance < .85f && (age < .07f || age > .11f)) { var t = Color.white; t.a = Mathf.Clamp01(1.1f - age * 2); boltMat.SetVector(Tint, t); rp.material = boltMat; rp.layer = 0; Graphics.RenderMesh(rp, bolt, 0, Matrix4x4.identity); }
+            float age = Clock.Now - struck; if (age < .55f && distance < .85f && (age < .07f || age > .11f || Player.Calm)) { var t = Color.white; t.a = Mathf.Clamp01(1.1f - age * 2); boltMat.SetVector(Tint, t); rp.material = boltMat; rp.layer = 0; Graphics.RenderMesh(rp, bolt, 0, Matrix4x4.identity); }
         }
 
         static void Colours(Material m, string[] hex) { m.SetVector(A, Mood.Hex(hex[0]).linear); m.SetVector(B, Mood.Hex(hex[1]).linear); m.SetVector(C, Mood.Hex(hex[2]).linear); }

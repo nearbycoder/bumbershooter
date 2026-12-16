@@ -71,6 +71,7 @@ namespace Bumbershooter.Dev
             I.age = 0;
         }
         public static void Empty() => Game.I.Sky.Emptying = true;
+        public static void Stir(string level) => Game.I.P.stir = int.Parse(level);
         public static void Report() => Debug.Log($"[BrollyDev] flying {Game.I.Sky.Flying} landed {Game.I.Sky.Landed} mult {Game.I.Sky.Mult}");
         /// <summary>How far off Predict is after half a second and after a whole one, in metres.</summary>
         public static void Foretell()

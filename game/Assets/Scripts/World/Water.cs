@@ -12,6 +12,11 @@ namespace Bumbershooter
     public sealed class Water
     {
         public const int Layer = 4;                                    // Unity's built-in Water layer: anything on it is not mirrored
+        /// <summary>The layer of what stands in the water. Where the picture's depth cannot be copied (WebGL, GLES with smoothing) only these are drawn a second time, for the foam round them.</summary>
+        public const int Wades = 8;
+        /// <summary>The same for what is yours and not part of the scenery (the Stand): not in the still panorama.</summary>
+        public const int Yours = 9;
+        public static Transform Wade(Transform t, int layer = Wades) { if (t) foreach (var r in t.GetComponentsInChildren<Renderer>(true)) r.gameObject.layer = layer; return t; }
         const int MaxRings = 320; const float Area = 68;               // metres the ripple map covers
 
         readonly Material mat; readonly Mesh disc; readonly Camera eye; RenderTexture mirror, map; int mirrorLines; bool rest;
@@ -21,7 +26,7 @@ namespace Bumbershooter
         readonly Mesh quads; NativeArray<Corner> corners; readonly CommandBuffer cmd = new CommandBuffer { name = "Ripples" }; readonly Material ringMat;
 
         static readonly int MirrorTex = Shader.PropertyToID("_MirrorTex"), RippleMap = Shader.PropertyToID("_RippleMap"), RippleArea = Shader.PropertyToID("_RippleArea"), Look = Shader.PropertyToID("_Look"), Look2 = Shader.PropertyToID("_Look2"),
-            Deep = Shader.PropertyToID("_Deep"), Shallow = Shader.PropertyToID("_Shallow"), Foam = Shader.PropertyToID("_Foam"), Bank = Shader.PropertyToID("_Bank"), Body = Shader.PropertyToID("_CloudBody"), Lit = Shader.PropertyToID("_CloudLit");
+            Deep = Shader.PropertyToID("_Deep"), Shallow = Shader.PropertyToID("_Shallow"), Foam = Shader.PropertyToID("_Foam"), Bank = Shader.PropertyToID("_Bank"), Body = Shader.PropertyToID("_CloudBody"), Lit = Shader.PropertyToID("_CloudLit"), MirrorX = Shader.PropertyToID("_MirrorX"), MirrorY = Shader.PropertyToID("_MirrorY"), MirrorW = Shader.PropertyToID("_MirrorW");
 
         public Water()
         {
@@ -76,6 +81,9 @@ namespace Bumbershooter
             DrawRings(cam); PlaceMirror(cam);
         }
 
+        /// <summary>No water in sight: the mirror need not look either.</summary>
+        public void Rest() => eye.enabled = false;
+
         void DrawRings(Camera cam)
         {
             int size = Quality.Level == 0 ? 512 : 1024;
@@ -89,24 +97,44 @@ namespace Bumbershooter
                 float x = (r.At.x - x0) / Area, z = (r.At.y - z0) / Area, h = reach / Area; if (x < -h || z < -h || x > 1 + h || z > 1 + h) continue;
                 for (int c = 0; c < 4; c++) { float sx = c == 0 || c == 3 ? -1 : 1, sz = c < 2 ? -1 : 1; corners[n++] = new Corner { P = new Vector3(x + sx * h, z + sz * h, 0), Q = new Vector4(sx * reach, sz * reach, front, width), K = new Vector2(k, 5.2f) }; }
             }
+            while (n < 4) corners[n++] = default;                // always something: WebGL skips a frame's first full-screen pass (the colour table!) if the mesh drawn before it has been destroyed since
             quads.SetVertexBufferData(corners, 0, 0, n, 0, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers); quads.SetSubMesh(0, new SubMeshDescriptor(0, n / 4 * 6), MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices);
-            cmd.Clear(); cmd.SetRenderTarget(map); cmd.ClearRenderTarget(false, true, Color.clear); if (n > 0) cmd.DrawMesh(quads, Matrix4x4.identity, ringMat, 0, 0); Graphics.ExecuteCommandBuffer(cmd);
+            cmd.Clear(); cmd.SetRenderTarget(map); cmd.ClearRenderTarget(false, true, Color.clear); cmd.DrawMesh(quads, Matrix4x4.identity, ringMat, 0, 0); Graphics.ExecuteCommandBuffer(cmd);
             Shader.SetGlobalVector(RippleArea, new Vector4(x0, z0, 1 / Area, 0));
         }
 
+        RenderTexture still; const int Face = 256;
+        /// <summary>
+        /// For machines that cannot draw everything twice a frame: films the scenery once, all the way round from the middle of the pond, and the
+        /// water reflects that from then on. What moves is missing, the place itself is all there. Everything to be seen must have been drawn this frame.
+        /// </summary>
+        public void Film()
+        {
+            if (!still) still = new RenderTexture(Face * 4, Face, 0, Format) { name = "still", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var one = RenderTexture.GetTemporary(Face, Face, 24, Format); int mask = eye.cullingMask; eye.cullingMask &= ~(1 << Yours); eye.targetTexture = one; eye.nearClipPlane = 1; eye.farClipPlane = 1000; const float n = 1;
+            for (int i = 0; i < 4; i++)
+            {
+                eye.transform.SetPositionAndRotation(new Vector3(0, .3f, 4), Quaternion.Euler(0, i * 90, 0)); eye.ResetWorldToCameraMatrix(); eye.projectionMatrix = Matrix4x4.Frustum(-n, n, -.02f * n, n, n, 1000); eye.Render();
+                cmd.Clear(); cmd.SetRenderTarget(still); cmd.SetViewport(new Rect(i * Face, 0, Face, Face)); Blitter.BlitTexture(cmd, one, new Vector4(1, 1, 0, 0), Blitter.GetBlitMaterial(TextureDimension.Tex2D), 0); Graphics.ExecuteCommandBuffer(cmd);
+            }
+            eye.cullingMask = mask; eye.targetTexture = null; RenderTexture.ReleaseTemporary(one); mirrorLines = 0; Shader.SetGlobalTexture(MirrorTex, still);
+        }
+        static RenderTextureFormat Format => SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float) ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGBHalf;
+
         void PlaceMirror(Camera cam)
         {
-            int lines = Quality.MirrorLines; rest = Quality.Level == 0 && !rest;           // weak machines film the mirror every other frame; the ripples hide it
+            int lines = Quality.MirrorLines; rest = Quality.Level < 2 && !rest;            // every other frame is enough, see _MirrorX
             eye.enabled = lines > 0 && !rest && cam.transform.position.y > .05f; if (!eye.enabled) return;
             if (!mirror || mirrorLines != lines || Mathf.Abs(mirror.width / (float)mirror.height - cam.aspect) > .02f)
             {
                 if (mirror) mirror.Release(); mirrorLines = lines;
-                mirror = new RenderTexture(Mathf.RoundToInt(lines * cam.aspect / 4) * 4, lines, 24, SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float) ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGBHalf) { name = "mirror", useMipMap = false, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                eye.targetTexture = mirror; Shader.SetGlobalTexture(MirrorTex, mirror);
+                mirror = new RenderTexture(Mathf.RoundToInt(lines * cam.aspect / 4) * 4, lines, 24, Format) { name = "mirror", useMipMap = false, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                
             }
+            eye.targetTexture = mirror; Shader.SetGlobalTexture(MirrorTex, mirror);
             var t = cam.transform; Vector3 p = t.position, f = t.forward, u = t.up; p.y = -p.y; f.y = -f.y; u.y = -u.y;
             eye.transform.SetPositionAndRotation(p, Quaternion.LookRotation(f, u)); eye.fieldOfView = cam.fieldOfView; eye.nearClipPlane = cam.nearClipPlane; eye.farClipPlane = cam.farClipPlane; eye.ResetProjectionMatrix(); eye.aspect = cam.aspect;
-            var w2c = eye.worldToCameraMatrix; Vector3 n = w2c.MultiplyVector(Vector3.up), o = w2c.MultiplyPoint(new Vector3(0, -.015f, 0)); eye.projectionMatrix = eye.CalculateObliqueMatrix(new Vector4(n.x, n.y, n.z, -Vector3.Dot(n, o)));      // nothing below the surface
+            var w2c = eye.worldToCameraMatrix; var seen = eye.projectionMatrix * w2c; mat.SetVector(MirrorX, seen.GetRow(0)); mat.SetVector(MirrorY, seen.GetRow(1)); mat.SetVector(MirrorW, seen.GetRow(3)); Vector3 n = w2c.MultiplyVector(Vector3.up), o = w2c.MultiplyPoint(new Vector3(0, -.015f, 0)); eye.projectionMatrix = eye.CalculateObliqueMatrix(new Vector4(n.x, n.y, n.z, -Vector3.Dot(n, o)));      // nothing below the surface
         }
     }
 }

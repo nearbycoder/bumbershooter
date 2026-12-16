@@ -27,7 +27,9 @@ jobs:
           lipo -archs "$N.app/Contents/MacOS/"*
           ditto -c -k --keepParent "$N.app" "$N-Mac.zip"
           mkdir dmg && cp -R "$N.app" dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -quiet -volname "$N" -srcfolder dmg -ov -format UDZO "$N-Mac.dmg"
+          for i in 1 2 3; do hdiutil create -volname "$N" -srcfolder dmg -ov -format UDZO "$N-Mac.dmg" && break; sleep 5; done      # "Resource busy" now and then
+          test -s "$N-Mac.dmg"
+          gh release upload "$TAG" --clobber "$N-Mac.zip" "$N-Mac.dmg"
       - name: Start it
         run: |
           mkdir -p shots
@@ -40,7 +42,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: mac-screens, path: shots }
-      - run: gh release upload "$TAG" --clobber "$N-Mac.zip" "$N-Mac.dmg"
 
   ios:
     runs-on: macos-latest
@@ -95,3 +96,9 @@ jobs:
           mksquashfs AppDir payload -root-owned -noappend -no-xattrs -comp gzip -b 131072 -quiet
           cat runtime payload > "$N-x86_64.AppImage"; chmod +x "$N-x86_64.AppImage"
           gh release upload "$TAG" --clobber "$N-x86_64.AppImage"
+
+  tidy:                                     # the half-made archives have done their work. Not after a failure: then they are needed again
+    needs: [mac, ios, appimage]
+    runs-on: ubuntu-latest
+    steps:
+      - run: for f in raw-mac.tar.gz raw-ios.tar.gz raw-ios-simulator.tar.gz; do gh release delete-asset "$TAG" "$f" --yes; done

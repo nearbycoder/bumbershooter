@@ -5,5 +5,6 @@
     <Compile Include="../../game/Assets/Scripts/Core/Economy.cs" />
     <Compile Include="../../game/Assets/Scripts/Core/Profile.cs" />
     <Compile Include="../../game/Assets/Scripts/Core/Events.cs" />
+    <Compile Include="../../game/Assets/Scripts/Dev/Shopper.cs" />
   </ItemGroup>
 </Project>

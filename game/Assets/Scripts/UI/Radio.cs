@@ -13,12 +13,15 @@ namespace Bumbershooter
             public Bounce In = new Bounce(0), Y = new Bounce(0); public float Width, Height; public int Letters = -1;
         }
         public bool IsOpen { get; private set; }
+        public bool Bare { get; private set; }
+        /// <summary>Wants the free hand: nothing else may ask for it now.</summary>
+        public bool Ringing => ringing;
         /// <summary>A finger pressed an answer on the screen this frame; Touch passes it on.</summary>
         public bool TappedYes, TappedNo;
         /// <summary>How high the bubbles reach from the bottom of the screen, 0 without any: other things keep above.</summary>
         public float Top { get; private set; }
 
-        const float Bottom = 64, Left = 330, Wide = 760, RingEvery = 1.2f, RingFor = .62f;
+        const float Bottom = 64, Wide = 800, RingEvery = 1.2f, RingFor = .62f;
         readonly RectTransform sheet, set, key, hand, aerial, asks; readonly CanvasGroup group; readonly Image buzzA, buzzB; readonly Cap yes, no, skip;
         readonly Bubble[] bubbles = new Bubble[2]; readonly Image[] dots = new Image[3];
         Bounce up = new Bounce(0), hop = new Bounce(0), ask = new Bounce(0); bool ringing; float ringAge, talk; int current = -1; string line;
@@ -53,9 +56,10 @@ namespace Bumbershooter
         public void Ring(bool on)
         {
             if (on == ringing) return; ringing = on; ask.To = on ? 1 : 0;
-            if (on) { sheet.Show(true); ringAge = 0; Clear(); up.To = 1; ask.Snap(0); ask.To = 1; } else if (!IsOpen) up.To = 0;
+            if (on) { Bare = false; sheet.Show(true); ringAge = 0; Clear(); up.To = 1; ask.Snap(0); ask.To = 1; } else if (!IsOpen) up.To = 0;
         }
-        public void Open() { IsOpen = true; ringing = false; sheet.Show(true); up.To = 1; ask.To = 0; hop.Kick(10); Clear(); }
+        /// <summary>bare: no set and no skipping, just what people say to each other's faces.</summary>
+        public void Open(bool bare = false) { Bare = bare; IsOpen = true; ringing = false; sheet.Show(true); up.To = 1; ask.To = 0; hop.Kick(10); Clear(); }
         /// <summary>Shows a line; letters = how many are visible so far (typewriter is driven by Calls).</summary>
         public void Line(bool nan, string text, int letters)
         {
@@ -80,13 +84,16 @@ namespace Bumbershooter
             if (old >= 0) { bubbles[old].Y.To = Bottom + b.Height + 8 + bubbles[old].Height / 2; bubbles[old].Root.SetAsFirstSibling(); }
         }
         /// <summary>How far right your own lines reach.</summary>
-        static float Edge => Mathf.Min(Game.I.Ui.Size.x - (GameInput.Device == Device.Touch ? 560 : 420), 1290);
+        static float Edge => Finger ? Game.I.Ui.Size.x - 420 * Game.I.Ui.Grip : Mathf.Min(Game.I.Ui.Size.x - 420, 1290);
+        static bool Finger => GameInput.Device == Device.Touch;
+        /// <summary>In the hand the whole call sits between the two thumbs.</summary>
+        static float Left => Finger ? 330 + 270 * Game.I.Ui.Grip : 330;
 
         public void Tick(float dt)
         {
             if (!sheet.gameObject.activeSelf) return; float u = up.Step(dt, 2.2f, .55f), t = Clock.RawNow;
             if (up.To == 0 && u < .01f && !ringing) { sheet.Show(false); return; }
-            bool finger = GameInput.Device == Device.Touch, buzz = false; group.blocksRaycasts = finger;
+            bool finger = Finger, buzz = false; float left = Left; bool title = Game.I.Ui.Title.IsOpen; group.alpha = title ? 0 : 1; group.blocksRaycasts = group.interactable = finger && !title;
             if (ringing)
             {
                 float was = Mathf.Repeat(ringAge, RingEvery); ringAge += dt; float at = Mathf.Repeat(ringAge, RingEvery); buzz = at < RingFor; if (at < was) hop.Kick(11);
@@ -94,19 +101,19 @@ namespace Bumbershooter
             talk -= dt; bool nan = talk > 0 && current >= 0 && bubbles[current].Nan;
             float shake = Prefs.Calm ? 0 : buzz ? Mathf.Sin(ringAge * 74) * 4.5f : nan ? Mathf.Sin(t * 46) * 1.4f : 0, h = hop.Step(dt, 3, .3f);
 
-            set.anchoredPosition = new Vector2(192, Mathf.LerpUnclamped(-260, 152, u) + Mathf.Max(-8, h * 26)); set.Turn(shake + h * 3);
+            set.anchoredPosition = new Vector2(left - 138, Mathf.LerpUnclamped(-260, 152, u) + Mathf.Max(-8, h * 26)); set.Turn(shake + h * 3);
             set.localScale = new Vector3(1 - h * .04f, 1 + h * .05f, 1);
             aerial.Turn(-8 + shake * 2.4f + h * 14); key.Turn(IsOpen ? t * 60 : 0); hand.Turn(talk > 0 ? Mathf.Sin(t * 17) * 34 : 30);
             buzzA.color = buzzB.color = Color.white.Fade(buzz ? 1 : 0);
             float a = ask.Step(dt, 3, .6f); asks.Show(a > .02f);
-            if (a > .02f) { asks.Scale(a); yes.Set(Glyph.Interact); no.Set(Glyph.Decline); yes.Root.Show(!finger); no.Root.Show(!finger); }
-            skip.Root.Show(IsOpen && !finger); if (IsOpen) skip.Set(Glyph.Decline);
+            if (a > .02f) { asks.anchoredPosition = new Vector2(left + (finger ? 64 : 42), finger ? 140 : 120); asks.Scale(finger ? a * 1.28f : a); yes.Set(Glyph.Interact); no.Set(Glyph.Decline); yes.Root.Show(!finger); no.Root.Show(!finger); }
+            set.Show(!Bare); skip.Root.Show(IsOpen && !Bare && !finger); if (IsOpen) skip.Set(Glyph.Decline);
 
             bool quiet = current >= 0 && line == "…"; float edge = Edge; Top = 0;
             for (int i = 0; i < 2; i++)
             {
                 var b = bubbles[i]; if (!b.Root.gameObject.activeSelf) continue; float s = b.In.Step(dt, 4, .5f), y = b.Y.Step(dt, 3.4f, .8f); bool now = i == current;
-                b.Root.anchoredPosition = new Vector2(b.Nan ? Left + b.Width / 2 + 24 : edge - b.Width / 2, y); b.Root.Scale(Mathf.Max(0, s) * (now ? 1 : .94f));
+                b.Root.anchoredPosition = new Vector2(b.Nan ? left + b.Width / 2 + 24 : edge - b.Width / 2, y); b.Root.Scale(Mathf.Max(0, s) * (now ? 1 : .94f));
                 b.Group.alpha = Mathf.MoveTowards(b.Group.alpha, now || !IsOpen ? 1 : .86f, dt * 5);
                 if (b.In.To == 0) { if (s < .02f) b.Root.Show(false); } else Top = Mathf.Max(Top, b.Y.To + b.Paper.sizeDelta.y / 2);
             }

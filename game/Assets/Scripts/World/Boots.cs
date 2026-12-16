@@ -52,13 +52,13 @@ namespace Bumbershooter
         /// <summary>The same, aimed from the eye but leaving from the bell. color is the rubber of the first boot out.</summary>
         public void Fire(Vector3 eye, Vector3 bell, Vector3 dir, float radius, int count, bool mine, int color)
         {
-            var sky = Game.I.Sky; int hits = sky.Aim(eye, dir, radius, Mathf.Min(count, ids.Length), ids), shot = -1;
+            var sky = Game.I.Sky; int hits = sky.Aim(eye, dir, radius, Mathf.Min(count, ids.Length), ids, !mine), shot = -1;
             if (mine)
             {
                 var p = Game.I.P; p.shots++; if (hits == 0) p.misses++;
                 else { shot = shotCursor = (shotCursor + 1) % shots.Length; shots[shot] = new Shot { Pending = hits, Key = ++shotKey }; }
             }
-            var side = Vector3.Cross(Vector3.up, dir).normalized; var up = Vector3.Cross(dir, side); float turn = Random.value * 6.283f;
+            var side = Vector3.Cross(Vector3.up, dir).normalized; var up = Vector3.Cross(dir, side); float turn = Random.value * 6.283f; if (mine) sky.Rock(eye, dir, radius);
             for (int i = 0; i < count; i++)
             {
                 // golden angle: any number of boots fills the bell evenly
@@ -133,6 +133,7 @@ namespace Bumbershooter
                 int was = s.Folded; s.Folded += n; float big = Mathf.Min(1, s.Folded / 14f);
                 Sfx.At("hit", at, 1, Mathf.Pow(2, Mathf.Min(was, 14) * 2 / 12f));                                    // each further hit a whole tone up
                 if (s.Folded > 1) { Fx.Combo(s.Key, Beside(at), s.Folded, Color.Lerp(new Color(1, .82f, .3f), new Color(1, .45f, .3f), big), .9f + .6f * big); if (was > 0 && s.Folded <= 12) Fx.HitStop(.022f + .004f * s.Folded); }
+                else if (s.Pending == 0) Fx.HitStop(.03f);
                 Fx.Shake(.06f);
             }
             if (s.Pending == 0) { if (s.Folded > 0) Events.ShotLanded?.Invoke(s.Folded); else Game.I.P.misses++; }
@@ -152,8 +153,9 @@ namespace Bumbershooter
             var eye = Game.I.Cam.transform.position;
             for (int i = 0; i < count; i++)
             {
-                ref var b = ref all[i]; float d = Vector3.Distance(b.Pos, eye), s = Size(b.Pos); Vector3 dir, tail; float wear, width;
-                if (!b.Mine || b.T > .3f) s *= Mathf.SmoothStep(.15f, 1, d / 4.5f);                // never a boot in your face
+                ref var b = ref all[i]; float d = Vector3.Distance(b.Pos, eye), s = Mathf.Min(Size(b.Pos), .16f + .27f * d); Vector3 dir, tail; float wear, width;
+                // never bigger than your fist, however close, and never a boot in your face
+                if (!b.Mine || b.T > .3f) s *= Mathf.SmoothStep(.15f, 1, d / (b.Loose ? 10 : 4.5f));
                 if (b.Loose) { float v = b.Vel.magnitude; dir = v > .1f ? b.Vel / v : Vector3.forward; tail = b.Pos - b.Vel * Mathf.Min(.05f, b.T); wear = Mathf.Clamp01(.25f + b.T * .6f); width = .07f; }
                 else { tail = At(b, Mathf.Max(0, b.T - .055f)); dir = b.Pos - tail; float m = dir.magnitude; dir = m > .01f ? dir / m : Vector3.forward; wear = .1f; width = .115f; }
                 if (wear < .9f && b.T > .02f) Fx.Stroke(tail, b.Pos, b.Mine ? Warm : Pale, width * s * Mathf.Sqrt(s), wear);

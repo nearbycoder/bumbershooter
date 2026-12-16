@@ -6,7 +6,7 @@ namespace Bumbershooter
     public sealed class Hints
     {
         const int Look = 0, Fire = 1, Fetch = 2, Ring = 3, Open = 4, Buy = 5, Float = 6, Done = 7;
-        readonly Hud hud; float wait = 1.2f, floated;
+        readonly Hud hud; float wait = 1.2f, floated; Vector2? from;       // where the view was when it was asked to look up
 
         public Hints(Hud hud)
         {
@@ -16,21 +16,21 @@ namespace Bumbershooter
         static int Step => Game.I.P.tutorial;
         void Next(int step) { Game.I.P.tutorial = step; wait = .8f; }
         /// <summary>The kit roll points at the first affordable pocket while this is true.</summary>
-        public bool Teaching => Step == Buy;
+        public bool Teaching => Step is Open or Buy;
 
         public void Tick(float dt)
         {
-            var g = Game.I; if (g.State != GameState.Playing || Step >= Done) return;
+            var g = Game.I; if (g.State != GameState.Playing || Step >= Done || g.Finale.Running) return;
             if (Step == Open && g.Ui.Shop.IsOpen) Next(Buy);
-            if (Step == Look && g.Player.Pitch > 17) Next(Fire); if (Step <= Fire && GameInput.Now.Fire && !g.Ui.Modal) Next(Fetch);       // knows it already
-            if (g.Ui.Modal || g.Ui.Radio.IsOpen || g.Ui.Ceremony.IsOpen) return; if ((wait -= dt) > 0) return;
+            if (Step == Look && from is { } was && (g.Player.Pitch > was.y + 5 || Mathf.Abs(Mathf.DeltaAngle(was.x, g.Player.Yaw)) > 9)) Next(Fire); if (Step <= Fire && GameInput.Now.Fire && !g.Ui.Modal) Next(Fetch);       // knows it already
+            if (g.Ui.Modal || g.Ui.Radio.IsOpen || g.Ui.Radio.Ringing || g.Ui.Ceremony.IsOpen) return; if ((wait -= dt) > 0) return;
             switch (Step)
             {
-                case Look: Say(Glyph.Look, "Look up"); break;
-                case Fire: if (g.Sky.Flying > 0) Say(Glyph.Fire, "Fire"); break;
+                case Look: from ??= new Vector2(g.Player.Yaw, g.Player.Pitch); Say(Glyph.Look, "Look up"); break;
+                case Fire: if (g.Sky.Flying > 0) Say(Glyph.Fire, "Boot one down"); break;
                 case Fetch: if (g.P.total > 0) Next(Ring); break;
                 case Ring: if (g.P.StandValue > 0) Say(Glyph.Cash, "Ring the bell"); break;
-                case Open: if (g.P.buttons >= 5) Say(Glyph.Shop, "Open the kit"); break;
+                case Open: if (g.P.CanBuy(new Purchase(BuyType.VaneUp))) Say(Glyph.Shop, "Open the kit"); break;
                 case Buy: Next(g.Ui.Shop.IsOpen ? Buy : Open); break;
                 case Float:
                     if (g.Player.Floating && (floated += dt) > .6f) { Next(Done); break; }

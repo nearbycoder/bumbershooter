@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'">
+<title>Bumbershooter: one million runaway umbrellas</title>
+<meta name="description" content="A free game about one million runaway umbrellas, a blunderbuss that fires wellies, and a frog. Play it in your browser, or take it home for Windows, Mac, Linux and Android.">
+<link rel="canonical" href="https://nearbycoder.github.io/bumbershooter/">
+<meta name="theme-color" content="#1c2350">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bumbershooter">
+<meta property="og:title" content="One million runaway umbrellas">
+<meta property="og:description" content="A blunderbuss that fires wellies. A frog. Free, in your browser.">
+<meta property="og:url" content="https://nearbycoder.github.io/bumbershooter/">
+<meta property="og:image" content="https://nearbycoder.github.io/bumbershooter/img/card.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="The Bumbershooter logo under a sky full of umbrellas">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/favicon.ico" sizes="48x48">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fonts/bumber-cut.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script src="js/site.js" type="module"></script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"Bumbershooter","description":"One million runaway umbrellas, a blunderbuss that fires wellies, and a frog.","url":"https://nearbycoder.github.io/bumbershooter/","image":"https://nearbycoder.github.io/bumbershooter/img/card.png","genre":["Incremental","First-person"],"playMode":"SinglePlayer","gamePlatform":["Web browser","Windows","macOS","Linux","Android","iOS"],"applicationCategory":"Game","operatingSystem":"Any","inLanguage":"en-GB","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"}}
+</script>
+</head>
+<body>
+<a class="skip" href="#how">Skip to the dry bit</a>
+
+<header class="hero" id="top">
+  <video class="film" autoplay muted loop playsinline preload="auto" poster="img/posters/hero.webp" tabindex="-1" aria-hidden="true">
+    <source media="(prefers-reduced-motion: no-preference) and (orientation: portrait)" src="media/hero-tall.webm" type='video/webm; codecs="av01.0.05M.08"'>
+    <source media="(prefers-reduced-motion: no-preference) and (orientation: portrait)" src="media/hero-tall.mp4" type="video/mp4">
+    <source media="(prefers-reduced-motion: no-preference) and (orientation: landscape)" src="media/hero.webm" type='video/webm; codecs="av01.0.05M.08"'>
+    <source media="(prefers-reduced-motion: no-preference) and (orientation: landscape)" src="media/hero.mp4" type="video/mp4">
+  </video>
+  <nav aria-label="On this page">
+    <a href="#film">Film</a> <a href="#places">Places</a> <a href="#umbrellas">Umbrellas</a> <a href="#frogs">Frogs</a> <a href="#controls">Controls</a> <a href="#home">Downloads</a>
+  </nav>
+  <div class="bill">
+    <h1 class="logo"><img src="img/logo.webp" srcset="img/logo-720.webp 720w, img/logo.webp 1200w" sizes="(min-width: 900px) 640px, 84vw" width="1200" height="640" alt="Bumbershooter" fetchpriority="high"><img class="o" src="img/toy/canopy-0.webp" width="240" height="240" alt=""><img class="o" src="img/toy/canopy-1.webp" width="240" height="240" alt=""><img class="kicked" src="img/toy/kicked.webp" width="300" height="195" alt=""></h1>
+    <p class="line">One million runaway umbrellas. A&nbsp;blunderbuss that fires wellies. A&nbsp;frog.</p>
+    <p><a class="play" href="play/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3.2 20.6 12 5.9 21.1Z"/></svg>Play in your browser</a></p>
+    <p class="small">Free. No account. Bring your own tea. <a href="#home">Or take it home.</a></p>
+  </div>
+  <p class="hint" hidden><span>Or click the sky.</span></p>
+</header>
+
+<main>
+<section class="paper how" id="how" aria-labelledby="how-h">
+  <div class="wrap">
+    <p class="story">It has rained for eleven years. Last night, every umbrella in the country blew away.</p>
+    <h2 id="how-h">So you go and get them</h2>
+    <ol class="strip">
+      <li><img src="img/strip/0.webp" width="460" height="460" loading="lazy" alt="A boot leaves the bell of a brass blunderbuss, heading for a yellow umbrella."><b>Thoonk</b><p>You fire a boot.</p></li>
+      <li><img src="img/strip/1.webp" width="460" height="460" loading="lazy" alt="The boot hits. The umbrella snaps shut."><b>Fwip</b><p>The umbrella shuts.</p></li>
+      <li><img src="img/strip/2.webp" width="460" height="460" loading="lazy" alt="The shut umbrella lands upright in the flood with a splash."><b>Splosh</b><p>It lands in the wet.</p></li>
+      <li><img src="img/strip/3.webp" width="460" height="460" loading="lazy" alt="A green frog stretches a pink tongue at the umbrella."><b>Thlip</b><p>The frog fetches it.</p></li>
+      <li><img src="img/strip/4.webp" width="460" height="460" loading="lazy" alt="The umbrella bursts open in the Stand. The counter says one."><b>Ding</b><p>You are paid in buttons.</p></li>
+    </ol>
+    <p class="after">Now do it 999,999 more times. You get quicker at it. Buttons buy more boots, taller weathervanes and people in hats. The frog, given time, breaks the sound barrier.</p>
+  </div>
+</section>
+
+<section class="night film-night" id="film" aria-labelledby="film-h">
+  <div class="wrap">
+    <h2 id="film-h">One minute of weather</h2>
+    <figure class="bedsheet">
+      <div class="sheet">
+        <video id="trailer" controls playsinline preload="none" poster="img/stills/sky-960.webp" width="1920" height="1080" aria-label="The Bumbershooter trailer, one minute, with sound">
+          <source src="video/Bumbershooter-Trailer.mp4" type="video/mp4">
+          <p>Your browser will not show films. <a href="video/Bumbershooter-Trailer.mp4">Take it with you.</a></p>
+        </video>
+        <button class="roll-film" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3.2 20.6 12 5.9 21.1Z"/></svg><span>Roll the film</span></button>
+        <p class="drying" hidden>The film is still drying. Back soon.</p>
+      </div>
+      <figcaption>Shown on Nan's bedsheet. It has sound, mostly boots.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="plum" id="places" aria-labelledby="places-h">
+  <div class="wrap">
+    <h2 id="places-h">Four places, all wet</h2>
+    <ul class="cards">
+      <li class="card"><div class="front"><video class="loop" muted loop playsinline preload="none" poster="img/posters/place-0.webp" width="640" height="360" aria-label="Frogs fetching umbrellas across a flooded meadow, in front of a windmill"><source src="media/place-0.webm" type='video/webm; codecs="av01.0.04M.08"'><source src="media/place-0.mp4" type="video/mp4"></video><h3>Soggy Bottom</h3></div>
+        <div class="back"><p>Dear Nan,<br>This was a field. There is a windmill, and a cow who saw everything. Found one umbrella. Not yours.</p><img class="stamp" src="img/kinds/0.webp" width="380" height="270" loading="lazy" alt=""></div></li>
+      <li class="card"><div class="front"><video class="loop" muted loop playsinline preload="none" poster="img/posters/place-1.webp" width="640" height="360" aria-label="Umbrellas over a drowned town at dusk, three neighbours firing boots"><source src="media/place-1.webm" type='video/webm; codecs="av01.0.04M.08"'><source src="media/place-1.mp4" type="video/mp4"></video><h3>Chimney Row</h3></div>
+        <div class="back"><p>Dear Nan,<br>The town has gone under. The pub is open. You go in by the upstairs window and wipe your feet.</p><img class="stamp" src="img/kinds/4.webp" width="380" height="270" loading="lazy" alt=""></div></li>
+      <li class="card"><div class="front"><video class="loop" muted loop playsinline preload="none" poster="img/posters/place-2.webp" width="640" height="360" aria-label="A man in a sun hat firing boots at a stormy sky from a seaside pier"><source src="media/place-2.webm" type='video/webm; codecs="av01.0.04M.08"'><source src="media/place-2.mp4" type="video/mp4"></video><h3>Gale Point</h3></div>
+        <div class="back"><p>Dear Nan,<br>Breezy. Lost a hat, gained nine umbrellas. The ice cream van floats, so we are all right for now.</p><img class="stamp" src="img/kinds/7.webp" width="380" height="270" loading="lazy" alt=""></div></li>
+      <li class="card"><div class="front"><video class="loop" muted loop playsinline preload="none" poster="img/posters/place-3.webp" width="640" height="360" aria-label="Hundreds of umbrellas circling in bright pink cloud"><source src="media/place-3.webm" type='video/webm; codecs="av01.0.04M.08"'><source src="media/place-3.mp4" type="video/mp4"></video><h3>The Eye</h3></div>
+        <div class="back"><p>Dear Nan,<br>We are inside the storm. It is rather nice. Somebody's front door went past. Nobody was in.</p><img class="stamp" src="img/kinds/11.webp" width="380" height="270" loading="lazy" alt=""></div></li>
+    </ul>
+  </div>
+</section>
+
+<section class="paper" id="umbrellas" aria-labelledby="umbrellas-h">
+  <div class="wrap">
+    <div class="plate">
+      <p class="plate-no" aria-hidden="true">Plate IV</p>
+      <h2 id="umbrellas-h">Umbrellas of the open sky</h2>
+      <p class="plate-sub">Twelve kinds, shown at rest. They are not usually at rest.</p>
+      <ul class="specimens">
+        <li data-kind="0"><img src="img/kinds/0.webp" width="380" height="270" loading="lazy" alt="A yellow umbrella shaped like a marigold"><b>Common Marigold</b><i lang="la">P. vulgaris</i></li>
+        <li data-kind="1"><img src="img/kinds/1.webp" width="380" height="270" loading="lazy" alt="A navy umbrella with fine white stripes"><b>Pinstripe Gent</b><i lang="la">P. argentaria</i></li>
+        <li data-kind="2"><img src="img/kinds/2.webp" width="380" height="270" loading="lazy" alt="A green and cream beach umbrella with a fringe"><b>Seaside Stripe</b><i lang="la">P. maritima</i></li>
+        <li data-kind="3"><img src="img/kinds/3.webp" width="380" height="270" loading="lazy" alt="A pink paper umbrella with a cherry for a handle"><b>Cocktail Sprig</b><i lang="la">P. aperitiva</i></li>
+        <li data-kind="4"><img src="img/kinds/4.webp" width="380" height="270" loading="lazy" alt="A blue umbrella with white dots"><b>Polka Dotty</b><i lang="la">P. punctata</i></li>
+        <li data-kind="5"><img src="img/kinds/5.webp" width="380" height="270" loading="lazy" alt="A round purple umbrella with white warts, like a toadstool"><b>Toadstool</b><i lang="la">P. non edenda</i></li>
+        <li data-kind="6"><img src="img/kinds/6.webp" width="380" height="270" loading="lazy" alt="A pale lilac parasol with lace"><b>Frilly Parasol</b><i lang="la">P. amitae</i></li>
+        <li data-kind="7"><img src="img/kinds/7.webp" width="380" height="270" loading="lazy" alt="A dark ragged umbrella with lightning in it"><b>Stormcap</b><i lang="la">P. irata</i></li>
+        <li data-kind="8"><img src="img/kinds/8.webp" width="380" height="270" loading="lazy" alt="A see-through blue umbrella with tentacles, like a jellyfish"><b>Jellybell</b><i lang="la">P. medusa</i></li>
+        <li data-kind="9"><img src="img/kinds/9.webp" width="380" height="270" loading="lazy" alt="An umbrella of coloured church glass"><b>Stained Glass</b><i lang="la">P. ecclesiastica</i></li>
+        <li data-kind="10"><img src="img/kinds/10.webp" width="380" height="270" loading="lazy" alt="A green umbrella of peacock feathers"><b>Peacock</b><i lang="la">P. superba</i></li>
+        <li data-kind="11"><img src="img/kinds/11.webp" width="380" height="270" loading="lazy" alt="A violet umbrella full of stars, with a moon for a handle"><b>Night Sky</b><i lang="la">P. nocturna</i></li>
+        <li class="missing"><svg viewBox="0 0 120 84" aria-hidden="true"><path d="M60 8v-5M8 44Q18 10 60 10t52 34q-10-7-18 0-9-7-17 0-8-7-17 0-9-7-17 0-8-7-17 0-9-7-18 0ZM60 44v26q0 9 8 9t8-9"/></svg><b>Nan's</b><i>Red. Patched. Missing.</i></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="pond" id="frogs" aria-labelledby="frogs-h">
+  <div class="wrap">
+    <h2 id="frogs-h">The staff</h2>
+    <p class="lead">Twelve frogs. Nobody asked them to help. They accept compliments.</p>
+    <ul class="frogs">
+      <li><img src="img/frogs/0.webp" width="300" height="300" loading="lazy" alt="Green frog with a leaf on her head"><b>Crumpet</b><p>Was here first. Says so.</p></li>
+      <li><img src="img/frogs/1.webp" width="300" height="300" loading="lazy" alt="Teal frog in a yellow sou'wester"><b>Wellington</b><p>Dressed for it.</p></li>
+      <li><img src="img/frogs/2.webp" width="300" height="300" loading="lazy" alt="Blue frog wearing a snail shell"><b>Puddle</b><p>The snail is on holiday.</p></li>
+      <li><img src="img/frogs/3.webp" width="300" height="300" loading="lazy" alt="Pink frog in a bobble hat"><b>Mildred</b><p>Feels the cold.</p></li>
+      <li><img src="img/frogs/4.webp" width="300" height="300" loading="lazy" alt="Dark green frog with a teacup on his head"><b>Gherkin</b><p>Somebody wants that cup back.</p></li>
+      <li><img src="img/frogs/5.webp" width="300" height="300" loading="lazy" alt="Dark blue frog in a top hat"><b>Sir Damp</b><p>The title is his own work.</p></li>
+      <li><img src="img/frogs/6.webp" width="300" height="300" loading="lazy" alt="Orange frog in a crown of daisies"><b>Biscuit</b><p>Got flowers. Wore them.</p></li>
+      <li><img src="img/frogs/7.webp" width="300" height="300" loading="lazy" alt="Red frog in flying goggles"><b>Tuppence</b><p>Has been supersonic. Mentions it.</p></li>
+      <li><img src="img/frogs/8.webp" width="300" height="300" loading="lazy" alt="Olive frog with an upturned boot on her head"><b>Moss</b><p>The boot landed. The boot stayed.</p></li>
+      <li><img src="img/frogs/9.webp" width="300" height="300" loading="lazy" alt="White frog in a paper hat"><b>Dollop</b><p>Reads the news, then wears it.</p></li>
+      <li><img src="img/frogs/10.webp" width="300" height="300" loading="lazy" alt="Lime green frog with a crumpet on his head"><b>Pickle</b><p>Saving that for later.</p></li>
+      <li><img src="img/frogs/11.webp" width="300" height="300" loading="lazy" alt="Purple frog in a twig crown"><b>Twig</b><p>King of this bit.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="cloth" id="controls" aria-labelledby="controls-h">
+  <div class="wrap">
+    <h2 id="controls-h">Which end to hold</h2>
+    <div class="pockets">
+      <section class="pocket" aria-labelledby="c-mouse">
+        <h3 id="c-mouse">Mouse and keys</h3>
+        <div class="kit" aria-hidden="true"><span class="wasd"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><img src="img/draw/mouse_fire.webp" width="160" height="160" loading="lazy" alt=""></div>
+        <dl>
+          <div><dt>Mouse</dt><dd>Look</dd></div><div><dt>Left button</dt><dd>Boot</dd></div>
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Wade</dd></div><div><dt><kbd>Space</kbd></dt><dd>Float on your own umbrella</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Take, stow, pet the frog</dd></div><div><dt><kbd>R</kbd></dt><dd>Ring the bell, get paid</dd></div>
+          <div><dt><kbd>Tab</kbd></dt><dd>Spend it</dd></div><div><dt><kbd>Esc</kbd></dt><dd>Put the kettle on</dd></div>
+        </dl>
+      </section>
+      <section class="pocket" aria-labelledby="c-pad">
+        <h3 id="c-pad">Pad</h3>
+        <div class="kit" aria-hidden="true"><svg class="pad" viewBox="0 0 240 150"><path class="b" d="M66 22q12-9 30-6h48q18-3 30 6 22 8 34 52 12 46-2 58-18 12-38-16-8-12-22-12H94q-14 0-22 12-20 28-38 16-14-12-2-58 12-44 34-52Z"/><path class="h" d="M50 40q-12 16-16 42"/><path class="t" d="M58 22q4-14 22-13l10 1-2 8M182 22q-4-14-22-13l-10 1 2 8"/><circle class="s" cx="84" cy="54" r="16"/><circle class="k" cx="84" cy="54" r="8"/><circle class="s" cx="146" cy="82" r="16"/><circle class="k" cx="146" cy="82" r="8"/><path class="d" d="M89 72h10v9h9v10h-9v9H89v-9h-9V81h9Z"/><circle class="y" cx="182" cy="37" r="7.5"/><circle class="g" cx="182" cy="67" r="7.5"/><circle class="u" cx="167" cy="52" r="7.5"/><circle class="r" cx="197" cy="52" r="7.5"/><path class="e" d="M111 46h18"/></svg></div>
+        <dl>
+          <div><dt>Right stick</dt><dd>Look</dd></div><div><dt><kbd>RT</kbd></dt><dd>Boot</dd></div>
+          <div><dt>Left stick</dt><dd>Wade</dd></div><div><dt><kbd class="g">A</kbd></dt><dd>Float on your own umbrella</dd></div>
+          <div><dt><kbd class="u">X</kbd></dt><dd>Take, stow, pet the frog</dd></div><div><dt><kbd class="y">Y</kbd></dt><dd>Ring the bell, get paid</dd></div>
+          <div><dt><kbd class="r">B</kbd></dt><dd>Spend it</dd></div><div><dt><kbd>Start</kbd></dt><dd>Put the kettle on</dd></div>
+        </dl>
+      </section>
+      <section class="pocket" aria-labelledby="c-touch">
+        <h3 id="c-touch">Thumbs</h3>
+        <div class="kit" aria-hidden="true"><svg class="phone" viewBox="0 0 240 150"><rect class="b" x="18" y="22" width="204" height="106" rx="16"/><path class="w" d="M32 34h176v82H32Z"/><path class="sea" d="M32 92q11-7 22 0t22 0 22 0 22 0 22 0 22 0 22 0 22 0v24H32Z"/><circle class="s" cx="64" cy="88" r="17"/><circle class="k" cx="69" cy="83" r="8"/><circle class="s" cx="180" cy="90" r="17"/><path class="boot" d="M174 81h9l1 8q8 0 8 5v3h-18Z"/><circle class="s" cx="146" cy="98" r="11"/><path class="um" d="M138 98q1-8 8-8t8 8ZM146 98v5"/><path class="go" d="M108 60h36m-7-7 8 7-8 7m-22-14-8 7 8 7"/></svg></div>
+        <dl>
+          <div><dt>Drag on the right</dt><dd>Look</dd></div><div><dt>Boot button</dt><dd>Boot</dd></div>
+          <div><dt>Drag on the left</dt><dd>Wade</dd></div><div><dt>Umbrella button</dt><dd>Float on your own</dd></div>
+          <div><dt>Tap the frog</dt><dd>Pet the frog</dd></div><div><dt>Tap the bell</dt><dd>Get paid</dd></div>
+          <div><dt>Tap the roll</dt><dd>Spend it</dd></div><div><dt>Best</dt><dd>Sideways, with a biscuit</dd></div>
+        </dl>
+      </section>
+    </div>
+  </div>
+</section>
+
+<section class="paper" id="snaps" aria-labelledby="snaps-h">
+  <div class="wrap">
+    <h2 id="snaps-h">Holiday snaps</h2>
+    <ul class="snaps">
+      <li class="big"><a href="img/stills/sky-1920.webp"><img src="img/stills/sky-480.webp" srcset="img/stills/sky-480.webp 480w, img/stills/sky-960.webp 960w" sizes="(min-width: 800px) 48vw, 94vw" width="960" height="540" loading="lazy" alt="Hundreds of umbrellas of every kind sailing through pink cloud, with a chimney going past"></a></li>
+      <li><a href="img/stills/tower-1920.webp"><img src="img/stills/tower-480.webp" width="480" height="270" loading="lazy" alt="Crumpet the frog carrying a tall stack of shut umbrellas"></a></li>
+      <li><a href="img/stills/dot-1920.webp"><img src="img/stills/dot-480.webp" width="480" height="270" loading="lazy" alt="A neighbour in a yellow raincoat firing boots over a flooded field"></a></li>
+      <li><a href="img/stills/row-1920.webp"><img src="img/stills/row-480.webp" width="480" height="270" loading="lazy" alt="Umbrellas over the rooftops of Chimney Row at dusk"></a></li>
+      <li><a href="img/stills/float-1920.webp"><img src="img/stills/float-480.webp" width="480" height="270" loading="lazy" alt="Hanging from an umbrella in mid air and firing boots"></a></li>
+      <li class="big right"><a href="img/stills/frogs-1920.webp"><img src="img/stills/frogs-480.webp" srcset="img/stills/frogs-480.webp 480w, img/stills/frogs-960.webp 960w" sizes="(min-width: 800px) 48vw, 94vw" width="960" height="540" loading="lazy" alt="All twelve frogs on their lily pads, for the team photograph"></a></li>
+      <li><a href="img/stills/crew-1920.webp"><img src="img/stills/crew-480.webp" width="480" height="270" loading="lazy" alt="The whole crew on the pier at Gale Point, seen from behind"></a></li>
+      <li><a href="img/stills/marsh-1920.webp"><img src="img/stills/marsh-480.webp" width="480" height="270" loading="lazy" alt="Frogs leaping across Soggy Bottom with umbrellas"></a></li>
+      <li><a href="img/stills/kit-1920.webp"><img src="img/stills/kit-480.webp" width="480" height="270" loading="lazy" alt="The cloth tool roll where buttons are spent on frogs"></a></li>
+      <li><a href="img/stills/eye-1920.webp"><img src="img/stills/eye-480.webp" width="480" height="270" loading="lazy" alt="A volley of boots into a sky with no room left in it"></a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="harbour" id="home" aria-labelledby="home-h">
+  <div class="wrap">
+    <h2 id="home-h">Take it home</h2>
+    <p class="lead">It runs in a browser with nothing to fetch. If you would rather own a copy, it is free as well.</p>
+    <ul class="tags">
+      <li class="tag first"><a href="play/"><b>Browser</b><span>Play now</span></a><p>Any recent one. Phones too.</p></li>
+      <li class="tag" data-os="windows"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-Windows.zip"><b>Windows</b><span>.zip</span></a><p>Unzip it, run it. If Windows frets: More info, Run anyway.</p></li>
+      <li class="tag" data-os="mac"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-Mac.dmg"><b>Mac</b><span>.dmg</span></a><p>Apple silicon only. Not notarised: open it once, let the Mac refuse, then System Settings, Privacy &amp; Security, Open Anyway.</p></li>
+      <li class="tag" data-os="linux"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-x86_64.AppImage"><b>Linux</b><span>.AppImage</span></a><p>Make it executable. You know how. <a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-Linux.tar.gz">Or a plain .tar.gz</a></p></li>
+      <li class="tag" data-os="android"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-Android.apk"><b>Android</b><span>.apk</span></a><p>It will ask about unknown sources. Say yes. That is us.</p></li>
+      <li class="tag" data-os="ios"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-iOS-unsigned.ipa"><b>iPhone, iPad</b><span>.ipa</span></a><p>Unsigned, for sideloading. If that means nothing to you, use the browser.</p></li>
+      <li class="tag" data-os="xcode"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-iOS-Simulator.zip"><b>iOS Simulator</b><span>.zip</span></a><p>For people who keep Xcode open anyway.</p></li>
+      <li class="tag" data-os="web"><a href="https://github.com/nearbycoder/bumbershooter/releases/latest/download/Bumbershooter-Web.zip"><b>Web version</b><span>.zip</span></a><p>The browser one, in a box. For your own website.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="paper thanks" id="thanks" aria-labelledby="thanks-h">
+  <div class="wrap">
+    <h2 id="thanks-h">With thanks</h2>
+    <div class="cols">
+      <p>To <b>One Billion Ducks</b> by Kukatoo, for how good it feels to play. This is our own game and not connected with its makers. Go and play theirs too.</p>
+      <p>To <b>Unity 7</b> and <b>Blender</b>. Every model, picture, tune and splosh here is made by a script, and the scripts are <a href="https://github.com/nearbycoder/bumbershooter">in the box</a>.</p>
+      <p>To the makers of the letters: <b>Londrina Solid</b> by Marcelo Magalhães, trimmed and renamed here as its licence asks, and <b>Grandstander</b> by Tyler Finck. <a href="fonts/LondrinaSolid-OFL.txt">One licence</a>, <a href="fonts/Grandstander-OFL.txt">the other</a>.</p>
+      <p>To you. No adverts, no accounts, no cookies, nobody watching. The counter in the corner lives in your own browser. <button class="plain" id="forget" type="button" hidden>Let them all go again</button></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="deep">
+  <div class="wrap">
+    <p class="last"><a class="play" href="play/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3.2 20.6 12 5.9 21.1Z"/></svg>Play in your browser</a></p>
+    <p><a href="https://github.com/nearbycoder/bumbershooter">Source</a> <a href="https://github.com/nearbycoder/bumbershooter/releases">All versions</a>
+      <a class="cup" href="https://buymeacoffee.com/nearbycoder"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="steam" d="M11 8q-2.500-2 0-4t0-3M17 8q-2.500-2 0-4t0-3"/><path class="mug" d="M4.500 12h18.500l-1.500 14q-.3 3-3.500 3h-8.500q-3.200 0-3.500-3Z"/><path class="ear" d="M22.500 15q6-.8 6 4.200t-7 4.300"/></svg>Buy me a coffee</a></p>
+  </div>
+</footer>
+</body>
+</html>

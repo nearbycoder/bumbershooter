@@ -12,7 +12,7 @@
 <style>
   :root { --ink: #2b3150; --cream: #fff3dc; --gold: #f2b233 }
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
-  #game { position: fixed; inset: 0 }
+  #game { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px) }
   canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; background: var(--ink) }
   #load { position: fixed; inset: 0; display: grid; place-items: center; background: linear-gradient(#3b4a6e, #5f7f8e 58%, #e8c98a 78%, #54707e 78.2%, #2f4258); transition: opacity .7s; overflow: hidden }
   #load.gone { opacity: 0; pointer-events: none }
@@ -22,6 +22,7 @@
   @keyframes sway { from { rotate: -9deg } to { rotate: 9deg } }
   #top path { transition: fill .3s }
   #note { position: absolute; bottom: 9vh; left: 8vw; right: 8vw; text-align: center; font: 600 18px/1.4 ui-rounded, "Trebuchet MS", sans-serif; color: var(--cream) }
+  #note a { color: inherit }
   #turn { position: fixed; inset: 0; display: none; place-items: center; background: #2b3150f2; z-index: 3 }
   #turn svg { width: 30vmin; animation: turn 2.4s ease-in-out infinite }
   @keyframes turn { 0%, 25% { rotate: 0deg } 60%, 100% { rotate: -90deg } }
@@ -49,29 +50,50 @@
   for (let i = 0; i < 34; i++) { const d = document.createElement('i'); d.style.cssText = `left:${i * 3.4}vw;animation-duration:${.55 + i * 7 % 10 / 22}s;animation-delay:-${i * 13 % 17 / 12}s;opacity:${.25 + i * 5 % 7 / 12}`; load.prepend(d); }
   const progress = p => { panels.forEach((e, i) => { if (p * 8 > i + .4) e.setAttribute('fill', hues[i % 2]); }); load.setAttribute('aria-valuenow', Math.round(p * 100)); };
 
-  const build = 'Build/', config = {
+  const build = 'Build/', v = '?v={{{ PRODUCT_VERSION }}}', config = {
     arguments: [],
-    dataUrl: build + '{{{ DATA_FILENAME }}}',
-    frameworkUrl: build + '{{{ FRAMEWORK_FILENAME }}}',
+    dataUrl: build + '{{{ DATA_FILENAME }}}' + v,
+    frameworkUrl: build + '{{{ FRAMEWORK_FILENAME }}}' + v,
 #if USE_WASM
-    codeUrl: build + '{{{ CODE_FILENAME }}}',
+    codeUrl: build + '{{{ CODE_FILENAME }}}' + v,
 #endif
 #if SYMBOLS_FILENAME
     symbolsUrl: build + '{{{ SYMBOLS_FILENAME }}}',
 #endif
     streamingAssetsUrl: 'StreamingAssets',
     companyName: {{{ JSON.stringify(COMPANY_NAME) }}}, productName: {{{ JSON.stringify(PRODUCT_NAME) }}}, productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
-    fullscreenElementID: 'game', devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
-    showBanner: (msg, type) => { if (type === 'error') fail(msg); else console.warn(msg); }
+    autoSyncPersistentDataPath: true, fullscreenElementID: 'game', devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+    showBanner: (msg, type) => { if (type === 'error') fail(msg); else console.warn(msg); },
+    errorHandler: why => /pointer lock|exited the lock/i.test(why),      // Chrome refuses the pointer for a second after Esc, the next click gets it: no reason for an alert
+    cacheControl: () => 'must-revalidate'                                // data and code belong together: ask for all of them again, or for none
   };
   // Extra player arguments for testing: play/?args=-quality,0
   const extra = new URLSearchParams(location.search).get('args'); if (extra) config.arguments = extra.split(',');
-  const fail = why => { console.error(why); load.classList.remove('gone'); note.textContent = 'This browser could not start the game. A recent Chrome, Edge, Firefox or Safari with WebGL 2 will.'; };
+  const fail = why => {
+    console.error(why); load.classList.remove('gone'); const old = /WebGL|support/i.test(why);      // the loader's own words for a browser that cannot
+    note.textContent = old ? 'This browser could not start the game. A recent Chrome, Edge, Firefox or Safari with WebGL 2 will.' : 'The game did not arrive in one piece. Tap to try again.';
+    if (!old) load.onclick = () => location.reload();
+  };
 
-  if (!document.createElement('canvas').getContext('webgl2')) fail('no WebGL 2');
+  // Chrome can let WebAssembly wait for a promise. Unity then runs its frames that way, and the first touch on a phone ends in "trying to suspend" with the sound off
+  // for good. Without it Unity works as it does in Firefox and Safari, which cannot wait either. Only WebGPU would need it.
+  delete WebAssembly.promising; delete WebAssembly.Suspending;
+
+  // Every Unity game on a site keeps its saves in one database called "/idbfs", and an open tab of another game would delete ours. This one gets its own.
+  const open = IDBFactory.prototype.open; IDBFactory.prototype.open = function (name, ...more) { return open.call(this, name === '/idbfs' ? '/idbfs bumbershooter' : name, ...more); };
+
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if (location.search === '?elsewhere') note.innerHTML = 'You are playing in another tab. <a href="./">Play here instead</a>';
+  else if (!probe) fail('no WebGL 2');
   else {
-    const s = document.createElement('script'); s.src = build + '{{{ LOADER_FILENAME }}}'; s.onerror = () => fail('loader missing');
-    s.onload = () => createUnityInstance(canvas, config, p => progress(p)).then(u => { window.game = u; progress(1); setTimeout(() => load.classList.add('gone'), 250); canvas.focus(); }).catch(fail);
+    // Two tabs would save over each other: the newest one plays, an older one leaves at once. Not by Quit(): a hidden tab only gets round to that,
+    // and to saving its old game, when somebody looks at it again.
+    if (self.BroadcastChannel) { const one = new BroadcastChannel('bumbershooter'); one.postMessage(0); one.onmessage = () => location.replace('?elsewhere'); }
+    // The pictures come packed for computers or for phones. Each takes the kind its graphics chip can read.
+    if (!probe.getExtension('WEBGL_compressed_texture_s3tc') && probe.getExtension('WEBGL_compressed_texture_etc')) config.dataUrl = config.dataUrl.replace('.data', '.phone.data');
+    probe.getExtension('WEBGL_lose_context')?.loseContext();
+    const s = document.createElement('script'); s.src = build + '{{{ LOADER_FILENAME }}}' + v; s.onerror = () => fail('loader missing');
+    s.onload = () => createUnityInstance(canvas, config, p => progress(p)).then(u => { window.game = u; progress(1); setTimeout(() => load.classList.add('gone'), 250); setTimeout(() => load.replaceChildren(note), 1200); canvas.focus(); }).catch(fail);
     document.body.append(s);
   }
   // Phones: go full screen and stay sideways where the browser allows it.

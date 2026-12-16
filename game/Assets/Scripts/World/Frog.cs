@@ -35,7 +35,7 @@ namespace Bumbershooter
         public Frog(Frogs all, int index, FrogSave save)
         {
             this.all = all; Index = index; Save = save; Style = FrogStyle.All[save.style % Cast.FrogStyles];
-            Dress(); pad = Models.Spawn("lilypad", null, Layout.FrogRest(index), index * 73, (.86f + Style.Size * .14f) * Big);
+            Dress(); pad = Models.Spawn("lilypad", null, Layout.FrogRest(index), index * 73, (.86f + Style.Size * .14f) * Big); Herd.Take(pad, wades: true);
             pos = from = to = Rest; yaw = RestYaw; nextBlink = Random.value * 3; nextAct = 2 + Random.value * 6; drawn = pos;
         }
         /// <summary>Puts her together, and again when a new name turns out to come with a costume.</summary>
@@ -99,14 +99,14 @@ namespace Bumbershooter
         bool Work()
         {
             if (revDue) { if (Carried == 0) { revDue = false; Begin(Mode.Rev, .95f); Sfx.At("crank", pos, .7f, 1.5f); return true; } }
-            if (gift >= 0) { goal = Goal.Player; return HopTo(all.PresentSpot(Index)); }
+            if (gift >= 0 && all.MayPresent(this)) { goal = Goal.Player; return HopTo(all.PresentSpot()); }
             if (Carried < Room && Claim())
             {
                 if (stillFor > .4f) { wait = Mathf.Min(.2f, 1.2f / Speed); stillFor = 0; crouch.V -= 3; act = Act.None; Now = Mode.Rest; return true; }   // ears up first
                 stillFor = 0; goal = Goal.Brolly; var d = Flat(target - pos); float far = d.magnitude;
                 return far <= TongueReach + .25f ? Reach() : HopTo(target - d / far * TongueReach);
             }
-            if (Carried > 0) { goal = Goal.Home; return HopTo(Home); }
+            if (Carried > 0 && gift < 0) { goal = Goal.Home; return HopTo(Home); }
             if (Flat(pos - Rest).sqrMagnitude > .01f) { goal = Goal.Pad; return HopTo(Rest); }
             return false;
         }
@@ -138,14 +138,15 @@ namespace Bumbershooter
         bool HopTo(Vector3 where) { dest = where; Now = Mode.Hop; NextHop(); return true; }
         void NextHop()
         {
-            float v = Speed, far = Flat(dest - pos).magnitude, nice = 1.6f * Mathf.Pow(v / 2.2f, .58f);
+            var aim = BrollyPlots.Route(G.P.place, pos, dest); bool last = aim == dest; aim.y = last ? dest.y : -.03f;
+            float v = Speed, far = Flat(aim - pos).magnitude, nice = 1.6f * Mathf.Pow(v / 2.2f, .58f);
             int n = Mathf.Max(1, Mathf.RoundToInt(far / nice)); float len = far / n;
-            from = pos; to = n == 1 ? dest : pos + (dest - pos) / n; if (n > 1) to.y = -.03f;
+            from = pos; to = n == 1 ? aim : pos + (aim - pos) / n; if (n > 1) to.y = -.03f;
             height = Mathf.Min(len * .27f, v > 60 ? .45f : 1.5f) + (v < 25 ? .12f : 0);
             Begin(Mode.Hop, Mathf.Max(len / v, v < 8 ? .3f : 0)); lead = Random.value < .5f ? -1 : 1;
             if (v < 60) Sfx.At("hop", pos, .55f, Style.Voice * Random.Range(.95f, 1.05f));
             if (v < Blur || wakeIn > .25f) return;                     // in the web she takes more trips than anybody could tell apart
-            if (v > Web) { height = 1 + len * .075f; wakeIn += 1 / 45f; }
+            if (v > Web) { height = .8f + len * .045f; wakeIn += 1 / 45f; }
             all.Leg(this, from, to, height, Clock.Now - spare, dur);
         }
 
@@ -157,8 +158,8 @@ namespace Bumbershooter
             else if (all.MaySpray(v)) { Fx.Splash(pos, Now == Mode.Arrive ? 3 : .42f); G.Place.Ripple(pos, Now == Mode.Arrive ? 1 : .45f); if (v < 60) Sfx.At(Now == Mode.Arrive ? "splash_l" : "land", pos, .6f, Style.Voice); }
 
             if (Now == Mode.Arrive) { if (--bounces > 0) EntranceHop(); else { Now = Mode.Rest; wait = 1.1f; Begin(Act.Croak); Fx.Ring(pos, 2.2f); G.Place.Ripple(pos, 1); } return; }
-            if (goal == Goal.Player) { dest = all.PresentSpot(Index); if (Flat(dest - pos).magnitude < .7f) { Now = Mode.Present; t = 0; Sfx.At("ribbit", pos, 1, Style.Voice); } else NextHop(); return; }
-            if (goal == Goal.Pad && !onPad && (revDue || Claim())) { Now = Mode.Rest; wait = 0; return; }
+            if (goal == Goal.Player) { dest = all.PresentSpot(); if (Flat(dest - pos).magnitude < .7f) { Now = Mode.Present; t = 0; Sfx.At("ribbit", pos, 1, Style.Voice); } else NextHop(); return; }
+            if (goal == Goal.Pad && !onPad && (revDue || Carried < Room && Claim())) { Now = Mode.Rest; wait = 0; return; }
             if (goal == Goal.Home && Carried < Room && Flat(dest - pos).sqrMagnitude > 4 && Claim()) { Now = Mode.Rest; wait = 0; return; }
             if (Flat(dest - pos).sqrMagnitude > .02f) { NextHop(); return; }
 
@@ -207,11 +208,11 @@ namespace Bumbershooter
         /// <summary>First appearance: three big bounces in from the horizon.</summary>
         public void Enter()
         {
-            pos = new Vector3(-9, 0, 38); bounces = 3; Now = Mode.Arrive; EntranceHop(); drawn = pos; yaw = 205;
+            pos = new Vector3(6, 0, 38); bounces = 3; Now = Mode.Arrive; EntranceHop(); drawn = pos; yaw = 190;
         }
         void EntranceHop()
         {
-            from = pos; to = bounces == 3 ? new Vector3(-6.2f, -.03f, 19) : bounces == 2 ? new Vector3(-2.6f, -.03f, 8.5f) : Rest;
+            from = pos; to = bounces == 3 ? new Vector3(3.2f, -.03f, 20) : bounces == 2 ? new Vector3(.6f, -.03f, 9.5f) : Rest;
             height = bounces == 3 ? 7.5f : bounces == 2 ? 4.6f : 2.8f; Begin(Mode.Arrive, bounces == 3 ? 1.25f : bounces == 2 ? 1 : .8f); Sfx.At("hop", pos, 1, .7f);
         }
 
@@ -219,7 +220,7 @@ namespace Bumbershooter
         public void Treat(BuyType what)
         {
             joy = 1; crouch.V += 2.5f; Fx.Ring(pos + Vector3.up * .1f, 1.1f, Style.Skin);
-            if (what == BuyType.FrogKnack && Now == Mode.Offer) Give(.35f);
+            if (what == BuyType.FrogKnack && Now == Mode.Offer) Give(.35f, .075f);
             if (what == BuyType.FrogHop && Economy.HopSpeed(Save.hop - 1) < Mach1 && Speed >= Mach1) revDue = true;
         }
         bool revDue;
@@ -234,7 +235,13 @@ namespace Bumbershooter
         int hearts; float heartIn;
 
         /// <summary>Lets go of the haul: one leaps after the other into the Stand.</summary>
-        public void Give(float delay) { giveStep = .075f; Begin(Mode.Give, delay + .05f); }
+        public void Give(float delay, float step) { giveStep = step; Begin(Mode.Give, delay + .05f); }
+
+        /// <summary>They leave her, all of them.</summary>
+        internal void Release(System.Action<int, Vector3, float> to)
+        {
+            if (Carried == 0 && claim < 0) return; for (int i = 0; i < Carried; i++) to(haul[i].Kind, SlotAt(i), Economy.Kinds[haul[i].Kind].Size * .82f); if (gift >= 0) all.Forget(Gift); Carried = 0; gift = -1; before = Mode.Rest; Drop(); if (goal != Goal.Pad && Now == Mode.Hop) { goal = Goal.Pad; dest = Rest; } if (Now is Mode.Offer or Mode.Present or Mode.Give or Mode.Reach) { Now = Mode.Rest; wait = 1.2f; }
+        }
 
         /// <summary>Hands over the one nobody has met. She keeps the rest.</summary>
         public Picked HandOver()
@@ -307,7 +314,7 @@ namespace Bumbershooter
                     if (past + dt >= air) { crouch.V -= show ? 3.4f : 2.2f; stack.V -= 2; G.Place.Ripple(at, show ? .7f : .3f); if (show) { Fx.Splash(pos, .5f); Sfx.At("land", pos, .8f, Style.Voice); } }
                 }
                 else if (show) { squash -= .22f * Mathf.InverseLerp(every - .16f, every, past); if (past + dt >= every) leap = LeapIntoView(me, d.magnitude); }      // gathers herself for the next one
-                if (Now == Mode.Present && Flat(all.PresentSpot(Index) - pos).magnitude > 4) { goal = Goal.Player; HopTo(all.PresentSpot(Index)); }
+                if (Now == Mode.Present && Flat(all.PresentSpot() - pos).magnitude > 4) { goal = Goal.Player; HopTo(all.PresentSpot()); }
             }
             else if (Now == Mode.Rev)
             {   // running on the spot faster and faster, then gone
@@ -358,6 +365,7 @@ namespace Bumbershooter
             {   // flaps behind her like a scarf once she is quick enough
                 bool flag = !Grounded && !web && v > 30 && Now != Mode.Arrive; r.Tongue = Mathf.MoveTowards(r.Tongue, flag ? 1 : 0, dt * 8);
                 if (flag) { r.TongueTip = r.Mouth + r.Rotation * new Vector3(.25f * Mathf.Sin(n * 31), .12f + .1f * Mathf.Sin(n * 47), -.75f); r.TongueCurl = .25f * Mathf.Sin(n * 38); }
+                else r.TongueTip = r.Mouth + r.Rotation * new Vector3(0, .04f, .4f);                     // the rest of it comes home with her
             }
             if (Is("Disco")) r.Paint(Color.HSVToRGB(Mathf.Repeat(n * .35f, 1), .62f, 1), Color.HSVToRGB(Mathf.Repeat(n * .35f + .5f, 1), .25f, 1), Color.HSVToRGB(Mathf.Repeat(n * .35f + .33f, 1), .8f, .9f));
             r.Apply(dt); LoseHat(dt);
@@ -432,10 +440,11 @@ namespace Bumbershooter
 
         // ---------------------------------------------------------------- the tower on her back
 
-        const float Layer = .125f;
+        const float Layer = .125f, Tallest = .95f;                   // a brolly, and the highest she can hold a haul up without falling over
+        float Thick => Mathf.Min(Layer, Tallest / Mathf.Max(1, Carried));
         readonly Vector2[] off = new Vector2[MaxHaul], vel = new Vector2[MaxHaul]; Vector3 anchor, anchorVel; float hold;
 
-        Vector3 SlotAt(int i) { var o = off[i]; return anchor + new Vector3(o.x, (i + .5f) * Layer * Mathf.Clamp(1 + stack.X * .5f, .55f, 1.5f), o.y); }
+        Vector3 SlotAt(int i) { var o = off[i]; return anchor + new Vector3(o.x, (i + .5f) * Thick * Mathf.Clamp(1 + stack.X * .5f, .55f, 1.5f), o.y); }
 
         /// <summary>Each brolly hangs on to the one below by a spring, so the top arrives last and overshoots most.</summary>
         void Tower(float dt)
@@ -474,7 +483,7 @@ namespace Bumbershooter
                 var d = Economy.Kinds[haul[i].Kind]; float seed = Mathf.Repeat(Index * .37f + i * .618f, 1); var below = i > 0 ? off[i - 1] : default; var bend = off[i] - below;
                 // folded, lying across her back, handle left and right in turn
                 var lie = Quaternion.Euler(bend.y / Layer * 38, Rig.Yaw + (seed - .5f) * 34 + (i % 2) * 180, 0) * Quaternion.Euler(0, 0, 90 + (seed - .5f) * 9) * Quaternion.Euler(0, seed * 360, 0);
-                var at = SlotAt(i); float size = d.Size * .82f;
+                var at = SlotAt(i); float size = d.Size * Mathf.Lerp(.82f, Mathf.Min(.82f, .72f / d.Size), hold);              // held up she shortens her grip: room for the others
                 if (flip[i] < 1)
                 {
                     float u = flip[i], e = Mathf.SmoothStep(0, 1, u); at = Flying(i);
@@ -483,7 +492,7 @@ namespace Bumbershooter
                 var middle = lie * Vector3.up * (-.28f * size);
                 if (i == gift && hold > .5f && flip[i] >= 1)
                 {   // the new one stands up, turning and swelling a little, to be admired
-                    float beat = Mathf.Max(0, Mathf.Sin(Clock.Now * 5)); lie = Quaternion.Euler(8 * Mathf.Sin(Clock.Now * 3.1f), Clock.Now * 70, 180); middle = Vector3.zero; size *= 1 + .07f * beat * beat; at += Vector3.up * (.34f * size);
+                    float beat = Mathf.Max(0, Mathf.Sin(Clock.Now * 5)); lie = Quaternion.Euler(8 * Mathf.Sin(Clock.Now * 3.1f), Clock.Now * 70, 180); middle = Vector3.zero; size = .72f * (1 + .07f * beat * beat); at += Vector3.up * (.34f * size);
                 }
                 G.Sky.DrawExtra(haul[i].Kind, Matrix4x4.TRS(at - middle, lie, Vector3.one * size), new Vector4(1, 0, seed, 0));
             }

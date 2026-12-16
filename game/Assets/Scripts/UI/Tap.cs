@@ -22,6 +22,8 @@ namespace Bumbershooter
         /// <summary>Hold this long before Do fires at all (for things you cannot take back). 0 = at once.</summary>
         public float HoldFor; public float Holding { get; private set; }
         public Action<bool> Focused;
+        /// <summary>Has the focus, or a finger on it.</summary>
+        public bool Lit => focus || down;
         public bool Scrolls, Quiet, Paper; public float Grow = 1.035f;
         /// <summary>The chalk ring leaves this much room. On Paper it is drawn in red, because yellow would not show.</summary>
         public float Ring = 4;
@@ -30,7 +32,7 @@ namespace Bumbershooter
         static readonly List<Tap> live = new List<Tap>(); public static InputSystemUIInputModule Module;
         /// <summary>The focus was last moved by pointing, not by keys or pad.</summary>
         public static bool ByPointer { get; private set; }
-        bool down, keyed, focus, fired, touch; float held, next;
+        bool down, keyed, focus, fired, touch, spent; float held, next; PointerEventData press;
 
         /// <summary>Turns a rectangle into something to press.</summary>
         public static Tap On(RectTransform r, Action act, bool quiet = false)
@@ -46,17 +48,18 @@ namespace Bumbershooter
         static bool Finger(PointerEventData e) => e is ExtendedPointerEventData x && x.pointerType == UIPointerType.Touch;
         public override void OnPointerEnter(PointerEventData e)
         {
-            base.OnPointerEnter(e); if (IsInteractable() && !Finger(e)) { ByPointer = true; EventSystem.current.SetSelectedGameObject(gameObject, e); }
+            base.OnPointerEnter(e); if (IsInteractable() && !Finger(e) && e.IsPointerMoving() && !Game.I.Ui.Namer.Writing)          // not when a pocket slides under a mouse that lies still: the keys may be at work
+                { ByPointer = true; EventSystem.current.SetSelectedGameObject(gameObject, e); }
         }
         public override void OnPointerDown(PointerEventData e)
         {
             base.OnPointerDown(e); if (e.button != PointerEventData.InputButton.Left || !IsInteractable()) return;
-            down = true; fired = false; held = 0; next = .34f; touch = Finger(e) && Scrolls; Size.To = .92f; if (!touch && HoldFor <= 0) Fire();
+            down = true; press = e; fired = false; held = 0; next = .34f; touch = Finger(e) && Scrolls; if (touch) next = .42f; Size.To = .92f; if (!touch && HoldFor <= 0) Fire();
         }
-        public override void OnPointerUp(PointerEventData e) { base.OnPointerUp(e); Drop(); }
+        public override void OnPointerUp(PointerEventData e) { base.OnPointerUp(e); spent = fired; Drop(); }
         public override void OnPointerExit(PointerEventData e) { base.OnPointerExit(e); if (down) Drop(); }
         /// <summary>In a scrolling list a finger may only be scrolling, so there the press counts when it is lifted.</summary>
-        public void OnPointerClick(PointerEventData e) { if (Finger(e) && Scrolls && HoldFor <= 0 && !e.dragging) Fire(); }
+        public void OnPointerClick(PointerEventData e) { if (Finger(e) && Scrolls && HoldFor <= 0 && !e.dragging && !spent) Fire(); }
         public void OnSubmit(BaseEventData e) { if (!IsInteractable()) return; keyed = true; held = 0; next = .34f; if (HoldFor <= 0) Fire(); }
         public override void OnSelect(BaseEventData e)
         {
@@ -73,9 +76,12 @@ namespace Bumbershooter
         {
             for (int i = live.Count - 1; i >= 0; i--) if (i < live.Count) live[i].Step(dt);
         }
+        /// <summary>Enter or A, and what Ui.Route lets press things too: E and X.</summary>
+        static bool Pressed => Module && Module.submit && Module.submit.action.IsPressed() || UnityEngine.InputSystem.Keyboard.current?.eKey.isPressed == true || UnityEngine.InputSystem.Gamepad.current?.buttonWest.isPressed == true;
         void Step(float dt)
         {
-            if (keyed && !(Module && Module.submit && Module.submit.action.IsPressed())) keyed = false;
+            if (keyed && !Pressed) keyed = false;
+            if (down && touch && press.dragging) Drop();                                                  // the thumb was only scrolling
             bool on = down || keyed;
             if (on)
             {

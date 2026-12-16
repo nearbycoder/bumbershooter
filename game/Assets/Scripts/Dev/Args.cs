@@ -11,7 +11,7 @@ namespace Bumbershooter.Dev
         public static void Parse()
         {
             args = Environment.GetCommandLineArgs(); url = Application.absoluteURL ?? "";
-            if (Has("pilot") || Has("shots") || Has("film")) Save.Sandbox = true;
+            if (Has("pilot") || Has("shots") || Has("stage") || Has("film")) Save.Sandbox = true;
         }
         public static bool Has(string name) => Array.IndexOf(args, "-bs-" + name) >= 0 || url.Contains("?" + name) || url.Contains("&" + name);
         public static string Get(string name, string fallback = "")

@@ -21,11 +21,11 @@ Trigger = first moment it is true, at least 40 s after the previous call, never 
 | 2 | 1 | total 400 | N Your grandad sewed a patch on mine every year. / N Bit of curtain. Bit of tie. Anniversaries. / Y How many patches? / N Forty-one. It's more patch than brolly. / Y I'll find it. / N I know you will, petal. Wear a vest. |
 | 3 | 1 | total 1,200 | N Wind's turned. They're all off down Chimney Row. / Y Is everyone all right down there? / N They're on their roofs. Somebody's brought a trombone. / Y I'll go and look. / N Take the frog. |
 | 4 | 2 | 25 s after arriving | Y Everyone's waving, Nan. / N Wave back. It costs nothing. / Y The water's up to the bedroom windows. / N Eleven years. You'd think it'd get bored. |
-| 5 | 2 | total 3,500 | Y Nan? The day it started raining. / N What about it? / N … / Y Nothing. Bad line. / N Mm. |
-| 6 | 2 | total 7,000 | Y Nan, it was me. / N What was you? / Y The red one. You said hold it tight. I was seven. / Y I let go. And then it started raining. / N … / N Eat something, petal. I'll ring you later. |
+| 5 | 2 | total 5,000 | Y Nan? The day it started raining. / N What about it? / N … / Y Nothing. Bad line. / N Mm. |
+| 6 | 2 | total 8,000 | Y Nan, it was me. / N What was you? / Y The red one. You said hold it tight. I was seven. / Y I let go. And then it started raining. / N … / N Eat something, petal. I'll ring you later. |
 | 7 | 3 | 25 s after arriving | N Where are you now? It sounds like a washing machine. / Y Gale Point. The ferry's on its side. / N That ferry was always lazy. |
-| 8 | 3 | total 28,000 | Y I saw it. It went right round me, like it knew me. / N It would. Very nosy, that umbrella. / Y If I get it back, maybe the rain stops. / N … / N Oh, petal. Is that what you've been carrying? |
-| 9 | 3 | total 60,000 | N It rained the day I got married. / N It rained the day your mum was born, and the day we lost your grandad. / N It isn't cross with you. It's weather. / Y It's been eleven years, Nan. / N It's a lot of weather. |
+| 8 | 3 | total 20,000 | Y I saw it. It went right round me, like it knew me. / N It would. Very nosy, that umbrella. / Y If I get it back, maybe the rain stops. / N … / N Oh, petal. Is that what you've been carrying? |
+| 9 | 3 | total 38,000 | N It rained the day I got married. / N It rained the day your mum was born, and the day we lost your grandad. / N It isn't cross with you. It's weather. / Y It's been eleven years, Nan. / N It's a lot of weather. |
 | 10 | 4 | 25 s after arriving | Y Nan. There's sun up here. / N … / N What's it like? / Y Warm. It's really quiet. / N Tell me slowly. |
 | 11 | 4 | total 250,000 | N He never once opened it in the rain, you know. / Y Grandad? What was it for, then? / N So I could find him. Station. Market. Seaside. / N I'd look up, and there it'd be. One red dot. |
 | 12 | 4 | total 500,000 | Y That's half a million. / N Show-off. / Y They all belong to somebody. / N Course they do. That's what they're for. |
@@ -50,5 +50,18 @@ aimed at it curve round it, it dips as if bowing, and goes. Frogs all turn their
 6. A red front door. Nan opens it, in slippers, and looks up. A million umbrellas. One red dot, coming down, with you underneath.
    **N Oh. *There* you are.** / Y Hello, Nan. I found it. / N I can see that. / N It's stopped raining.
 7. Credits over the floating town, sunshine, the tune with everyone playing. Then call 14, and free play in a sunny Eye.
+
+Until the song is over it has not happened: `redCaught` without `finished` is undone, so whoever leaves in the middle comes back to one red
+umbrella in an empty sky. The song and the credits can be skipped (hold the float button) once they have been seen.
+
+| song s | picture (`Story/Shots.cs`, cut on the bar lines of docs/SOUND.md) |
+|---|---|
+| 0 | it opens over your whole view, light through every patch; then over your head. 7.1 the board turns over, a slow walk towards it |
+| 13.0 | nothing moves |
+| 15.4 | a cough of three hundred, then a column of three thousand; you, the frogs and the crew go up with it; a look down, a look up |
+| 25.2 | Mizzle in the flood, umbrellas gathering, strings tight, and it lets go. 32.6 under the roots. 37.5 over the roofs. 42.4 straight down the strings |
+| 47.3 | grey, white, colours going by. 54.9 you, very small under the red one, and it is getting warmer |
+| 60.5 | the sun. The dome, then the town, out of a sea of cloud. 71.2 the trombone. 76.5 down to a red door |
+| 82.3 | the garden, the door, Nan, a red dot. 98.4 *There*. 103.4 your feet on the path. 112.2 Crumpet goes in to see about the kettle. 118 credits |
 
 Credits: BUMBERSHOOTER. Made by Nearby. Inspired by the feel of *One Billion Ducks* by Kukatoo. No umbrellas were harmed. Crumpet as herself.

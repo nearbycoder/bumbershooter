@@ -60,7 +60,7 @@ namespace Bumbershooter
         public readonly float Size;
         readonly Joint body, eyeL, eyeR, lidL, lidR, thighL, thighR, shinL, shinR, footL, footR, armL, armR, jaw;
         readonly Transform back, head, throat;
-        readonly Material skin;
+        readonly Material skin; static Mesh ball;
         Vector2 eyes;
 
         // the pose, set every frame before Apply
@@ -95,10 +95,10 @@ namespace Bumbershooter
             back = Models.Find(Root, "back"); head = Models.Find(Root, "head");
 
             Hat = Models.Spawn("hat_" + hat); Hat.name = "hat";
-            if (!Models.Has("hat_" + hat)) Hat.gameObject.SetActive(false);
+            if (Models.Has("hat_" + hat)) Troupe.Take(Hat); else Hat.gameObject.SetActive(false);
 
             throat = new GameObject("throat").transform; throat.SetParent(body.T ? body.T : Root, false);
-            throat.gameObject.AddComponent<MeshFilter>().sharedMesh = Shapes.Ball(new Color(0, 1, 0), .15f); throat.gameObject.AddComponent<MeshRenderer>().sharedMaterial = skin;
+            throat.gameObject.AddComponent<MeshFilter>().sharedMesh = ball ? ball : ball = Shapes.Ball(new Color(0, 1, 0), .15f); throat.gameObject.AddComponent<MeshRenderer>().sharedMaterial = skin; Herd.Take(Root, skin);
 
             tongueMesh = new Mesh { name = "tongue" }; tongueMesh.MarkDynamic();
             tongueObject = new GameObject("tongue"); tongueObject.AddComponent<MeshFilter>().sharedMesh = tongueMesh; tongueObject.AddComponent<MeshRenderer>().sharedMaterial = Models.Toon;

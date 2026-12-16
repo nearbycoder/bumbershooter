@@ -10,6 +10,7 @@
 /game/*.slnx
 /game/.vs/
 /game/.utmp/
+/game/build/
 /logs/
 /Builds/
 /Captures/
@@ -22,3 +23,5 @@ __pycache__/
 /dist/
 /site/play/
 /game/Assets/*.gen.csproj*
+/site/video/
+/game/NuGet.config

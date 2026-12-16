@@ -44,8 +44,8 @@ namespace Bumbershooter
         {
             if (!sheet.gameObject.activeSelf) return; age += dt; float d = drop.Step(dt, IsOpen ? 2.2f : 4, IsOpen ? .55f : 1);
             if (!IsOpen && d < .01f) { sheet.Show(false); behind.Show(false); return; }
-            group.alpha = behind.alpha = Mathf.Clamp01(d * 2); rays.Scale(Mathf.Max(.01f, d)); rays.Turn(Clock.RawNow * (Prefs.Calm ? 0 : 7));
-            float s = swing.Step(dt, .85f, .22f); label.parent.Rect().anchoredPosition = new Vector2(316 + s * 260, 128 + s * 560);
+            group.alpha = behind.alpha = Game.I.Ui.Title.IsOpen ? 0 : Mathf.Clamp01(d * 2); rays.Scale(Mathf.Max(.01f, d)); rays.Turn(Clock.RawNow * (Prefs.Calm ? 0 : 7));
+            float s = swing.Step(dt, .85f, .22f); bool hand = GameInput.Device == Device.Touch; var hang = label.parent.Rect(); hang.anchoredPosition = hand ? new Vector2(292 + s * 260, 172 + s * 560) : new Vector2(316 + s * 260, 128 + s * 560); hang.Scale(hand ? .8f : 1);          // clear of the thumb's buttons
             label.Turn(-4 + s * 46 + (Prefs.Calm ? 0 : Mathf.Sin(age * 1.4f) * 1.6f)); cord.Turn(s * -50); cord.localScale = new Vector3(1 + s * .8f, 1, 1);
             for (int i = 0; i < spark.Length; i++)
             {

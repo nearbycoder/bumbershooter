@@ -37,7 +37,7 @@ Shader "Bumber/Wake"
                     float rise = sin(3.14159 * pow(age, 0.45)), tall = hit * rise * far; ws = float3(mid.x, 0.01 + up * tall * 1.25, mid.z) + side * (across * (0.05 + 0.30 * age + up * up * tall * (0.45 + 0.5 * age))) - dir * (up * tall * 0.55); wide = tall;
                 }
                 else { wide = k.z * far * sqrt(saturate(1 - age * 1.4)) * smoothstep(0, 0.12, x + 0.03); ws = mid + float3(0, 0.26, 0); ws += normalize(cross(dir, ws - _WorldSpaceCameraPos)) * (across * wide); }
-                o.p = TransformWorldToHClip(ws); o.at = float4(x * len, across, up, age); o.look = float3(i.uv.x, tint.w * 17, saturate(wide * 12)); o.tint = half4(tint.rgb, saturate(dist * 0.8 - 0.6));
+                o.p = TransformWorldToHClip(ws); o.at = float4(x * len, across, up, age); o.look = float3(i.uv.x, tint.w * 17, saturate(wide * 12)); o.tint = half4(tint.rgb, saturate(i.uv.x < 1.5 ? dist * 0.8 - 0.6 : dist * 0.22 - 0.9));              // her colour only from afar: up close it would be a plank
                 o.day = _AmbSky.rgb * 0.75h + _KeyLight.rgb * 0.55h + _Flash.rgb * 0.5h; o.air = float4(BSky(normalize(ws - _WorldSpaceCameraPos) * float3(1, 0.6, 1)), BAir(ws));
                 return o;
             }

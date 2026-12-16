@@ -38,6 +38,13 @@ namespace Bumbershooter
             Bloom = L(a.Bloom, b.Bloom, t); Contrast = L(a.Contrast, b.Contrast, t); Saturation = L(a.Saturation, b.Saturation, t); ShadowTone = L(a.ShadowTone, b.ShadowTone, t); LightTone = L(a.LightTone, b.LightTone, t);
         }
 
+        /// <summary>Holds its breath: everything a little darker, cooler and further away, so that one red thing is the brightest there is. k 0..1.</summary>
+        public void Hush(float k)
+        {
+            Top = L(Top, Hex("5B74A6"), k * .75f); Mid = L(Mid, Hex("7F86B4"), k * .8f); Low = L(Low, Hex("A197BE"), k * .8f); Haze = L(Haze, Hex("A99CC0"), k * .85f); CloudLit = L(CloudLit, Hex("C6B4D2"), k * .85f); CloudLitB = L(CloudLitB, Hex("AFA2C8"), k * .85f); CloudBody = L(CloudBody, Hex("9288B4"), k * .85f); CloudShade = L(CloudShade, Hex("6A68A0"), k * .85f);
+            KeyPower *= 1 - .3f * k; AmbientPower *= 1 - .22f * k; FogMetres *= 1 + k; Bloom *= 1 - .3f * k; Saturation -= 12 * k; GlowWide *= 1 - .4f * k;
+        }
+
         public static Vector3 Direction(Vector2 at) => Quaternion.Euler(-at.y, at.x, 0) * Vector3.forward;
 
         // ---------------------------------------------------------------- the four places

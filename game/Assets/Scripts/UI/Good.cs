@@ -12,7 +12,7 @@ namespace Bumbershooter
 
         public readonly RectTransform Root;
         readonly Image paper, wash; readonly RectTransform coin; readonly TextMeshProUGUI text; readonly float scale, seed;
-        double price = double.NaN; bool lit;
+        double price = double.NaN; bool lit, rested; float swing; Bounce up = new Bounce(0);
 
         public Tag(Transform parent, float ax, float ay, float x, float y, float scale = 1)
         {
@@ -41,10 +41,12 @@ namespace Bumbershooter
         {
             if (t > 0) { wash.color = Kit.Coral.Fade(.85f); wash.fillAmount = t; } else if (lit) wash.fillAmount = 0;
         }
-        public void Tick(float dt)
+        /// <summary>Only the tag that matters most swings about; all the lit ones lift off the cloth a little when they light up.</summary>
+        public void Tick(float dt, bool lively)
         {
-            bool bob = lit && !Prefs.Calm; float t = Clock.RawNow * 3.4f + seed;
-            Root.Turn(-2 + (bob ? Mathf.Sin(t) * 3.2f : 0)); Root.Scale(scale * (bob ? 1.02f + .025f * Mathf.Sin(t * 2) : 1));
+            up.To = lit ? 1 : 0; swing = Mathf.MoveTowards(swing, lively && lit && !Prefs.Calm ? 1 : 0, dt * 3); if (up.Still && swing <= 0 && rested) return;
+            float t = Clock.RawNow * 3.4f + seed, u = up.Step(dt, 3.4f, .35f); Root.Turn(-2 + (1 - u) * 1.5f + up.V * .5f + Mathf.Sin(t) * 4.2f * swing); Root.Scale(scale * (.97f + .05f * u + .03f * Mathf.Sin(t * 2) * swing));
+            rested = up.Still && swing <= 0;
         }
     }
 
@@ -100,7 +102,11 @@ namespace Bumbershooter
         readonly RectTransform cell, face; readonly Kind kind;
         Image front, full, arrow; RectTransform picture; Tag tag; TextMeshProUGUI now, next; Image[] pips;
         Vector2 picHome; float valueX, valueY, valueRoom, valueFit = 1; int level = -1, newPip = -1; float paidAge = 9, thrown = 9, due, wait, pipSize; Scraps dueTo;
-        bool waiting; Bounce pop = new Bounce(0);
+        bool waiting, moved, low; float lively, act; Bounce pop = new Bounce(0); Image glow;
+        /// <summary>The firefly has chosen this one: a pool of light on the cloth, and the picture shows what it does.</summary>
+        public bool Best;
+        /// <summary>Where she sits: on the corner of the price tag.</summary>
+        public Vector3 Perch => tag.Root.gameObject.activeSelf ? tag.Root.TransformPoint(new Vector3(tag.Root.rect.xMax + 8, tag.Root.rect.center.y - 6)) : cell.TransformPoint(new Vector3(cell.rect.xMax - 20, cell.rect.yMax - 20));
 
         static Profile P => Game.I.P;
 
@@ -108,13 +114,13 @@ namespace Bumbershooter
         {
             What = what; this.cell = cell; this.kind = kind; float w = cell.sizeDelta.x, h = cell.sizeDelta.y;
             Tap = Tap.On(cell, Buy); Tap.Repeat = () => { if (!P.CanBuy(What)) return false; Buy(); return true; };
-            bool flat = kind == Kind.Slot && h < 222;       // a roomy pocket is the small one drawn larger
-            float fit = kind is Kind.Wide or Kind.Strip ? 1 : flat ? Mathf.Clamp(Mathf.Min(h / 158, w / 196), 1, 1.25f) : kind == Kind.Slot ? Mathf.Clamp(Mathf.Min(h / 226, w / 236), 1, 1.3f) : h < 250 || kind == Kind.Newcomer ? 1 : Mathf.Clamp(h / 400, 1, 1.4f);
+            bool flat = kind == Kind.Slot && h < 196, side = h < 320 || kind == Kind.Newcomer;       // a roomy pocket is the small one drawn larger
+            float fit = kind is Kind.Wide or Kind.Strip ? 1 : flat ? Mathf.Clamp(Mathf.Min(h / 158, w / 196), 1, 1.25f) : kind == Kind.Slot ? Mathf.Clamp(Mathf.Min(h / 212, w / 224), .9f, 1.36f) : side ? 1 : Mathf.Clamp(h / 400, 1, 1.4f);
             face = Kit.Box(cell, "face", .5f, .5f, 0, 0, w / fit, h / fit); face.Scale(fit); w /= fit; h /= fit;
-            if (flat) Flat(w, h, icon);
+            low = flat; if (flat) Flat(w, h, icon);
             else if (kind == Kind.Slot) Slot(w, h, icon, name);
             else if (kind is Kind.Wide or Kind.Strip) Strip(w, h, icon, name);
-            else if (h < 250 || kind == Kind.Newcomer) Side(w, h, icon, name);
+            else if (side) Side(w, h, icon, name);
             else Tall(w, h, icon, name);
         }
 
@@ -123,11 +129,11 @@ namespace Bumbershooter
         /// <summary>A tall pocket with the thing looking out of the top: the few things of the first places.</summary>
         void Tall(float w, float h, string icon, string name)
         {
-            float front = Mathf.Max(206, h * .47f), s = Mathf.Min(w * .93f, (h - front) * 1.4f);
-            Kit.Patch(face, "recess", .5f, 0, 0, h / 2 + 14, w - 8, h - 26); Picture(0, front + s * .36f, s, icon); Pocket(0, front / 2, w, front);
+            float front = Mathf.Max(206, h * .47f), s = Mathf.Min(w * .93f, (h - front) * 1.4f), rise = Mathf.Clamp((h - front) * .44f, s * .36f, s * .45f);
+            Kit.Patch(face, "recess", .5f, 0, 0, h / 2 + 14, w - 8, h - 26); Picture(0, front + rise, s, icon); Pocket(0, front / 2, w, front);
             Label(0, front - 20, Mathf.Min(w - 22, 300), 66, name, 38); Full(0, 50, .95f);
             if (kind == Kind.Brolly) { Values(0, front - 76, 42, w - 48); Pips(0, front * .44f, Mathf.Min(w - 60, 250), Economy.VaneMax); }
-            tag = new Tag(face, .5f, 0, 0, kind == Kind.Brolly ? 44 : front / 2 - 22, kind == Kind.Brolly ? 1.08f : 1.2f);
+            tag = new Tag(face, .5f, 0, 0, kind == Kind.Brolly ? 44 : front / 2 - 22, Mathf.Min((w - 24) / 190, kind == Kind.Brolly ? 1.08f : 1.2f));
         }
         /// <summary>Picture to the left, words to the right: when there are many. The name runs across the top if there is room for that.</summary>
         void Side(float w, float h, string icon, string name)
@@ -142,13 +148,14 @@ namespace Bumbershooter
             Values(x, h * .52f, low ? 33 : 38, tw); Pips(left, h * (wide ? .14f : .13f), s - 40, Economy.VaneMax); Full(x, h * .22f, low ? .6f : .74f);
             tag = new Tag(face, .5f, 0, x, low ? 25 : h * .2f, low ? .78f : .92f);
         }
-        /// <summary>One upgrade of somebody: picture and name on top, the numbers across the whole width, the tag.</summary>
+        /// <summary>One upgrade of somebody: picture and name, the numbers, a stitch for every level, the tag. A wide pocket has the picture down its left side, large.</summary>
         void Slot(float w, float h, string icon, string name)
         {
-            float s = Mathf.Min(.88f, w / 270), left = -w / 2 + 12 + 56 * s, room = w - 112 * s - 40, top = h - 24 - 56 * s;
-            Pocket(0, h / 2, w, h - 2, 1.3f); Icon(icon, left, top, s);
-            Kit.Text(face, name, 38, Kit.Cream, .5f, 0, w / 2 - 26 - room / 2, top + 2, room, 48).Fit(20); Values(0, 124, 44, w - 56);
-            Pips(0, 88, w - 56, Max(What)); Full(0, 44, .8f); tag = new Tag(face, .5f, 0, 0, 43, Mathf.Min(.98f, (w - 36) / 190));
+            Pocket(0, h / 2, w, h - 2, 1.3f); bool wide = w > 350; float s = wide ? Mathf.Clamp((h - 132) / 104, .6f, 1.3f) : Mathf.Clamp((h - 172) / 88, .6f, .9f), half = 52 * s, left = -w / 2 + 18 + half, top = h - 26 - half;
+            Icon(icon, left, top, s); float from = left + half + 6, x = (from + w / 2 - 18) / 2, room = w / 2 - 22 - from;
+            if (wide) { Kit.Text(face, name, 40, Kit.Cream, .5f, 0, x, h - 54, room, 48).Fit(24); Values(x, h - 101, 44, room); }
+            else { Kit.Text(face, name, 38, Kit.Cream, .5f, 0, x, top, room, 48).Fit(20); Values(0, (top - half + 98) / 2 + 5, 42, w - 40); }
+            Pips(0, 88, w - 52, Max(What)); Full(0, 44, .8f); tag = new Tag(face, .5f, 0, 0, 44, Mathf.Min(1, (w - 34) / 190));
         }
         /// <summary>The same in a low pocket, when there is a crowd: the picture has to say the name.</summary>
         void Flat(float w, float h, string icon)
@@ -163,7 +170,7 @@ namespace Bumbershooter
             Pocket(0, h / 2, w, h, 1.7f); Icon(icon, -w / 2 + 60, h / 2 + 2, .96f);
             if (kind == Kind.Strip) { Kit.Text(face, name, 31, Kit.Cream, .5f, .5f, 42, 20, w - 124, 38).Fit(20); tag = new Tag(face, .5f, .5f, 44, -23, .84f); return; }
             Kit.Text(face, name, 42, Kit.Cream, 0, .5f, 122, 2, 270, 60, Kit.Face.Head, TextAlignmentOptions.Left).rectTransform.Pivot(0, .5f);
-            Values(6, h / 2 + 2, 40, 190); Pips(206, h / 2 + 2, 170, Economy.StirMax); Full(w / 2 - 116, h / 2, .85f); tag = new Tag(face, 1, .5f, -118, 2, 1.06f);
+            if (What.Type == BuyType.Stir) { Values(6, h / 2 + 2, 40, 190); Pips(206, h / 2 + 2, 170, Economy.StirMax); } Full(w / 2 - 116, h / 2, .85f); tag = new Tag(face, 1, .5f, -118, 2, 1.06f);
         }
 
         // ---------------------------------------------------------------- their parts
@@ -172,6 +179,7 @@ namespace Bumbershooter
         {
             front = Kit.Patch(face, "pocket", .5f, 0, x, y, w, h); front.pixelsPerUnitMultiplier = fine;
             var st = Kit.Patch(face, "pocketstitch", .5f, 0, x, y, w, h, true); st.pixelsPerUnitMultiplier = fine; st.color = Color.white.Fade(.75f);
+            glow = Kit.Pic(face, "dotsoft", .5f, 0, x, y); glow.rectTransform.sizeDelta = new Vector2(w * 1.25f, h * 1.35f); glow.color = Color.clear; glow.enabled = false;
         }
         void Picture(float x, float y, float s, string icon)
         {
@@ -252,9 +260,9 @@ namespace Bumbershooter
             switch (What.Type)
             {
                 case BuyType.VaneUp: Kit.Rate(Economy.VaneRate(level) * P.Place.Wind * Economy.StirWind(P.stir)); if (unit) Kit.Put("/s"); break;
-                case BuyType.FrogHop: Kit.Rate(Economy.HopSpeed(level)); break;
+                case BuyType.FrogHop: Kit.Rate(Economy.HopSpeed(level) * 2.237); if (unit) Kit.Put(" mph"); break;
                 case BuyType.FrogStack: Kit.Long(Economy.StackSize(level)); break;
-                case BuyType.MeBurst: case BuyType.MateBurst: Kit.Rate(Economy.Burst(level)); break;
+                case BuyType.MeBurst: case BuyType.MateBurst: Kit.Rate(Economy.Burst(level)); if (unit) Kit.Put(" m"); break;
                 case BuyType.MeBoots: case BuyType.MateBoots: Kit.Long(Economy.Boots(level)); break;
                 case BuyType.MeCrank: case BuyType.MateCrank: if (level >= Economy.CrankMax) Kit.Put("Auto"); else { Kit.Put('x'); Kit.Long(Economy.Crank(level)); }
                 break;
@@ -281,7 +289,7 @@ namespace Bumbershooter
         {
             bool knack = What.Type == BuyType.FrogKnack, more = !max && !knack; next.Show(more); arrow.Show(more);
             Kit.Begin(); if (knack) Kit.Put("Banks alone"); else Value(P, level, max); Kit.Into(now);
-            if (more) { Kit.Begin(); Value(P, level + 1, true); Kit.Into(next); }
+            if (more) { Kit.Begin(); Value(P, level + 1, !low); Kit.Into(next); }
             Centre(more);
         }
 
@@ -299,47 +307,44 @@ namespace Bumbershooter
         public float Order(Transform roll) => roll.InverseTransformPoint(cell.position).x / 60;
         public void Arrive(float after) { wait = after; waiting = true; cell.localScale = Vector3.zero; }
 
+        /// <summary>The picture acts out what you would get: hops, piles up, throws, spreads, kicks, cranks.</summary>
+        void Perform(float t, out Vector2 by, out float turn, out Vector2 size)
+        {
+            by = default; turn = 0; size = default; float k;
+            switch (What.Type)
+            {
+                case BuyType.FrogHop: k = Mathf.Repeat(t * 1.15f, 1) / .62f; if (k < 1) { by = new Vector2(Mathf.Lerp(-9, 9, k), 24 * 4 * k * (1 - k)); turn = Mathf.Lerp(12, -16, k); } else { k = (k - 1) / .62f; by.x = Mathf.Lerp(9, -9, k); size = new Vector2(.12f, -.16f) * Mathf.Sin(k * Mathf.PI); } break;
+                case BuyType.FrogStack: k = Mathf.Repeat(t * 1.5f, 1); size = new Vector2(-.08f, .16f) * Mathf.Exp(-4 * k) * Mathf.Cos(k * 18); by.y = 6 * Mathf.Exp(-4 * k); break;
+                case BuyType.FrogKnack: k = Mathf.Repeat(t * .9f, 1); turn = 15 * Mathf.Sin(Mathf.Min(1, k * 2.2f) * Mathf.PI); by.y = 5 * Mathf.Sin(Mathf.Min(1, k * 2.2f) * Mathf.PI); break;
+                case BuyType.MeBurst: case BuyType.MateBurst: k = Mathf.Repeat(t * 1.1f, 1); size = Vector2.one * (.3f * Mathf.Sin(Mathf.Min(1, k * 1.5f) * Mathf.PI)); turn = k < .67f ? 0 : 60 * (k - .67f) / .33f; break;
+                case BuyType.MeBoots: case BuyType.MateBoots: turn = 11 * Mathf.Sin(t * 7); by.y = 7 * Mathf.Abs(Mathf.Sin(t * 7)); break;
+                case BuyType.MeCrank: case BuyType.MateCrank: k = t * 2.6f; turn = -90 * (Mathf.Floor(k) + Mathf.SmoothStep(0, 1, Mathf.Repeat(k, 1) * 1.7f)); break;
+                case BuyType.MateRate: k = Mathf.Repeat(t * 3.4f, 1); by.x = 11 * Mathf.Exp(-5 * k); turn = -7 * Mathf.Exp(-5 * k); break;
+                case BuyType.AutoBell: turn = 13 * Mathf.Sin(t * 8) * Mathf.Exp(-1.6f * Mathf.Repeat(t, 1.6f)); break;
+                case BuyType.Stir: by = new Vector2(Mathf.Cos(t * 4), Mathf.Sin(t * 4)) * 6; break;
+                default: turn = 5 * Mathf.Sin(t * 2.1f); by.y = 7 * Mathf.Sin(t * 2.9f); break;
+            }
+        }
+
         public void Tick(float dt)
         {
             if (waiting)
             {
                 if ((wait -= dt) > 0) { cell.localScale = new Vector3(.86f, .86f, 1); return; } waiting = false; Tap.Size.Snap(.86f); Tap.Size.Kick(2); pop.Kick(4);
             }
-            tag.Tick(dt); thrown += dt; if (due > 0 && (due -= dt) <= 0) Paid(dueTo);
-            if (picture && !pop.Still)
+            tag.Tick(dt, Best); thrown += dt; if (due > 0 && (due -= dt) <= 0) Paid(dueTo);
+            if (glow && (Best || glow.enabled)) { float a = Mathf.MoveTowards(glow.color.a, Best ? .34f : 0, dt * 1.6f); if (a != glow.color.a) glow.color = Kit.C("ffe9a0").Fade(a); glow.enabled = a > 0; }
+            lively = Mathf.MoveTowards(lively, (Best || Tap.Lit) && !Prefs.Calm && level < Max(What) ? 1 : 0, dt * 4);
+            if (picture && (lively > 0 || moved || !pop.Still))
             {
-                float p = pop.Step(dt, 3.6f, .3f); picture.anchoredPosition = picHome + new Vector2(0, p * 26); picture.Turn(p * 10); picture.Scale(1 + p * .12f);
+                float p = pop.Step(dt, 3.6f, .3f), k = Mathf.SmoothStep(0, 1, lively); act = lively > 0 ? act + dt : 0; Perform(act, out var by, out float turn, out var size);
+                picture.anchoredPosition = picHome + by * k + new Vector2(0, p * 26); picture.Turn(p * 10 + turn * k); picture.localScale = new Vector3(1 + p * .12f + size.x * k, 1 + p * .12f + size.y * k, 1); moved = lively > 0;
             }
             if (paidAge < .3f)
             {   // the new number and the new stitch land with a thump
                 paidAge = Mathf.Min(.3f, paidAge + dt); float k = 1 - paidAge / .3f; k *= k; if (now) now.transform.Scale(valueFit * (1 + .3f * k));
                 if (newPip >= 0 && pips != null) pips[newPip].transform.Scale(1 + 1.6f * k);
             }
-        }
-    }
-
-    /// <summary>A frog's name on its label: press it and write another. On a pad the press picks the next good name.</summary>
-    public static class Namer
-    {
-        static readonly string[] more = { "Nigel", "Custard", "Brenda", "Trousers", "Plop", "Admiral", "Tweed", "Muriel", "Splosh", "Kevin", "Turnip", "Professor" };
-
-        public static void Build(RectTransform plate, string name, int frog)
-        {
-            float w = plate.sizeDelta.x; var vp = Kit.Box(plate, "viewport", .5f, .5f, -9, 1, w - 66, 46); vp.gameObject.AddComponent<RectMask2D>();
-            var text = Kit.Text(vp, "", 33, Kit.Ink, .5f, .5f, 0, 0, 10, 10); text.rectTransform.Fill(); text.enableAutoSizing = true; text.fontSizeMax = 33;
-            text.fontSizeMin = 18; text.richText = false;
-            Kit.Pic(plate, "icon_pencil", 1, .5f, -18, 8, .3f); plate.GetComponent<Image>().raycastTarget = true;
-            var f = plate.gameObject.AddComponent<TMP_InputField>(); f.textViewport = vp; f.textComponent = text; f.characterLimit = 14;
-            f.lineType = TMP_InputField.LineType.SingleLine; f.customCaretColor = true; f.caretColor = Kit.Coral; f.caretWidth = 4;
-            f.selectionColor = Kit.Butter.Fade(.8f); f.transition = Selectable.Transition.None; f.richText = false; f.text = name; f.shouldHideMobileInput = true;
-            f.onFocusSelectAll = true;
-            f.onSelect.AddListener(_ => { if (GameInput.Device == Device.Pad) { string n = more[Random.Range(0, more.Length)]; f.text = n; Keep(frog, n); f.DeactivateInputField(); } });
-            f.onEndEdit.AddListener(n => { n = n.Trim(); if (n.Length == 0) { f.text = Game.I.P.frogs[frog].name; return; } Keep(frog, n); });
-        }
-        static void Keep(int frog, string name)
-        {
-            var P = Game.I.P; if (frog >= P.frogs.Count || P.frogs[frog].name == name) return; P.frogs[frog].name = name; Game.I.Frogs.Sync(); Stickers.Give("named");
-            Sfx.Ui("ribbit");
         }
     }
 }

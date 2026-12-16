@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Unity packs the sounds of the web build by calling `ffmpeg` with a fixed 128 (stereo) or 160 (mono) kbit/s, whatever the importer asks for. The recordings
+# themselves are 80 kbit/s, so tools/unity.sh puts this in front of the real one: 80 for stereo, 64 for mono, half the download. Everything else passes through.
+real=$(PATH="${PATH#*/shims:}" command -v ffmpeg) || exit 127; args=()
+for a in "$@"; do case "$a" in 128000) a=80000 ;; 160000) a=64000 ;; esac; args+=("$a"); done
+exec "$real" "${args[@]}"

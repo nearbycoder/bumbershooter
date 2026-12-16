@@ -14,10 +14,12 @@ namespace Bumbershooter
         public int InBarrels { get; private set; } = Economy.Barrels;
         /// <summary>The middle of the bell's mouth in the world, as last drawn.</summary>
         public Vector3 Muzzle { get; private set; }
+        /// <summary>Somewhere new, or back from the ending: both barrels full and nothing half done.</summary>
+        public Launcher() => Events.PlaceChanged += _ => { InBarrels = Economy.Barrels; Loaded = seated[0] = seated[1] = 1; cranking = false; gap = wait = 0; };
 
         internal const float Small = .6f;                      // size of the view model, see summary
-        const float Girth = .88f;                              // of the launcher and the hands next to the files they came in
-        static readonly Vector3 Rest = new Vector3(.325f, -.292f, .49f), Mouth = new Vector3(0, .05f, .5f), Knob = new Vector3(-.114f, .12f, -.028f), CrankAt = new Vector3(-.078f, .05f, .05f);
+        const float Girth = .62f;                              // of the launcher and the hands next to the files they came in
+        static readonly Vector3 Rest = new Vector3(.44f, -.345f, .57f), Mouth = new Vector3(0, .05f, .5f), Knob = new Vector3(-.114f, .12f, -.028f), CrankAt = new Vector3(-.078f, .05f, .05f);
 
         Transform rig, gun, crank, bell, dial, rear, front; readonly Transform[] boot = new Transform[2]; Quaternion crankRest, dialRest; readonly Vector3[] bootAt = new Vector3[2];
         readonly int[] color = { 0, 1 }; readonly float[] seated = { 1, 1 }, seatedV = { 0, 0 };           // each boot: 0 gone .. 1 home, springs past it on the way in
@@ -25,38 +27,47 @@ namespace Bumbershooter
         float gap, wait, turn, spin, whirr, crankT, lower = 1, crankHand; int clicks, loaded; bool cranking, stale, followed;
 
         // ---------------------------------------------------------------- working it
-        bool Busy { get { var g = Game.I; return Hidden || g.State != GameState.Playing || g.Ui.Modal || g.Ui.Ceremony.IsOpen || g.Player.Holding >= 0 || g.Finale.OwnsCamera; } }
+        bool Busy { get { var g = Game.I; return Hidden || g.State != GameState.Playing || g.Ui.Modal || g.Ui.Ceremony.IsOpen || g.Player.Holding >= 0 || g.Finale.OwnsCamera || g.Finale.Lowered; } }
 
         public void Tick(float dt)
         {
             if (!rig) Build();
-            if (!followed) { rig.gameObject.SetActive(false); Muzzle = Game.I.Player.Eye + Game.I.Player.Aim * .5f; Game.I.Player.PutAway(); } followed = false;
-            var me = Game.I.P.me; double speed = Economy.Crank(me.crank); bool endless = double.IsInfinity(speed), busy = Busy; gap -= dt;
+            if (Clock.First) { if (!followed) { rig.gameObject.SetActive(false); Muzzle = Game.I.Player.Eye + Game.I.Player.Aim * .5f; Game.I.Player.PutAway(); } followed = false; }
+            var me = Game.I.P.me; double speed = Economy.Crank(me.crank); bool endless = double.IsInfinity(speed), busy = Busy; gap = Mathf.Max(gap - dt, -dt);             // what a frame overshoots comes off the next wait, so every frame rate shoots alike
             lower = Mathf.MoveTowards(lower, busy ? 1 : 0, dt * (busy ? 4 : 3.2f));
             if (endless) { if (InBarrels < Economy.Barrels || cranking) { cranking = false; Seat(0); Seat(1); InBarrels = Economy.Barrels; } Loaded = 1; }
-            else if (InBarrels == 0 && !cranking && (wait -= dt) <= 0) { cranking = true; crankT = 0; clicks = loaded = 0; }
-            if (cranking) Crank(dt, (float)speed);
+            else if (InBarrels == 0 && !cranking && (wait -= dt) <= 0) { cranking = true; crankT = 0; clicks = loaded = 0; Crank(-wait, (float)speed); }
+            else if (cranking) Crank(dt, (float)speed);
             if (!GameInput.Now.Fire) stale = false; else if (busy) stale = true;                  // the press that closed a screen is not a shot
-            bool firing = !busy && !stale && lower < .35f && GameInput.Now.Fire;
+            bool firing = !busy && !stale && lower < .35f && GameInput.Now.Fire && !Game.I.Finale.HoldsFire;
             if (firing && gap <= 0 && InBarrels > 0 && !cranking) Shoot(me, endless);
 
             float hum = endless ? firing ? 1 : .08f : 0; spin = Mathf.Lerp(spin, hum, Clock.Ease(hum > spin ? 9 : 2.5f)); turn += spin * 2600 * dt;
             back.Tick(dt, 340, 21); up.Tick(dt, 250, 17); roll.Tick(dt, 260, 15); flare.Tick(dt, 900, 24); needle.Tick(dt, 420, 9); jolt.Tick(dt, 420, 20);
-            for (int i = 0; i < 2; i++) if (seated[i] > 0) { seatedV[i] += (900 * (1 - seated[i]) - 30 * seatedV[i]) * dt; seated[i] += seatedV[i] * dt; }
+            for (int i = 0; i < 2; i++) for (int half = 0; half < 2 && seated[i] > 0; half++) { seatedV[i] += (900 * (1 - seated[i]) - 30 * seatedV[i]) * dt * .5f; seated[i] += seatedV[i] * dt * .5f; }
             if (spin > .3f && (whirr -= dt) < 0) { whirr = .085f; Sfx.Ui("crank", .25f * spin, 1.5f + .5f * spin); }
             if (spin > .3f) { needle.V += Random.Range(-260, 320) * dt * 10 * spin; jolt.V += Random.Range(-1f, 1f) * dt * 26; }
         }
 
         void Shoot(ShooterSave me, bool endless)
         {
-            var g = Game.I; int n = Economy.Boots(me.boots), side = InBarrels == 2 ? 0 : 1; float big = Mathf.Sqrt((n - 2) / (float)Economy.BootsMax), size = 1 + big * .5f; var dir = g.Player.Aim;
+            var g = Game.I; int n = g.Sky.BootsOut(me.boots), side = InBarrels == 2 ? 0 : 1; float big = Mathf.Sqrt(me.boots / (float)Economy.BootsMax), size = 1 + big * .5f; var dir = g.Player.Aim;
             g.Boots.Fire(g.Player.Eye, Muzzle, dir, (float)Economy.Burst(me.burst), n, true, color[side]);
             Fx.Muzzle(Muzzle + g.Player.Vel * Clock.Dt, dir, (.95f + big * .35f) * Small); Fx.Shake(.16f + big * .16f);
             Sfx.Ui("fire", .9f + big * .1f, Random.Range(.96f, 1.05f) * (1 - big * .12f));
-            InBarrels--; seated[side] = 0; Loaded = InBarrels / (float)Economy.Barrels; gap = (float)Economy.ShotGap; wait = .1f;
+            InBarrels--; seated[side] = 0; Loaded = InBarrels / (float)Economy.Barrels; gap += (float)Economy.ShotGap; wait = .1f;
             float k = endless ? .62f : 1; back.V -= 3.3f * size * k; up.V += 235 * size * k; roll.V += Random.Range(-150f, 150f) * k + (side == 0 ? -40 : 40); flare.V += 9.5f * size; needle.V += 2300; jolt.V += Random.Range(-.4f, .4f);
             g.Player.Kick((.85f + big * .65f) * k); GameInput.Rumble(.35f + big * .4f, .6f, .09f + big * .06f);
             if (endless) { color[side] = Random.Range(0, 6); Seat(side); InBarrels = Economy.Barrels; Loaded = 1; }
+        }
+
+        /// <summary>Up and loaded, ready for a single shot.</summary>
+        internal bool Ready => lower < .35f && InBarrels > 0 && !cranking;
+        /// <summary>The last shot of all: one barrel jumps, and the ending throws the boot itself. Returns its colour.</summary>
+        internal int Single()
+        {
+            int side = InBarrels == 2 ? 0 : 1; InBarrels--; seated[side] = 0; wait = 1e9f; back.V -= 3.3f; up.V += 235; roll.V += side == 0 ? -60 : 60; flare.V += 9.5f; needle.V += 2300;
+            Fx.Muzzle(Muzzle, Game.I.Player.Aim, .95f * Small); Sfx.Ui("fire"); Game.I.Player.Kick(.85f); GameInput.Rumble(.6f, .8f, .2f); return color[side];
         }
 
         /// <summary>One wind of the handle: the hand goes over, two turns, a boot on each, and back to the fore-end with a ting.</summary>
@@ -68,7 +79,7 @@ namespace Bumbershooter
             turn = 720 * Mathf.SmoothStep(0, 1, k);
             if (loaded < 1 && crankT > .46f || loaded < 2 && crankT > .78f) { int i = loaded++; color[i] = Next(color[0], color[1]); Seat(i); InBarrels = loaded; Sfx.Ui("load", .7f, (i == 0 ? .95f : 1.08f) * Mathf.Pow(speed, .1f)); Fx.Puff(Muzzle, rig.forward * .3f, new Color(.95f, .93f, .88f, .8f), .16f, 2); }
             if (crankT < 1) return;
-            cranking = false; InBarrels = Economy.Barrels; Loaded = 1; turn = 0; needle.V += 700; Sfx.Ui("ready", .6f);
+            cranking = false; InBarrels = Economy.Barrels; Loaded = 1; turn = 0; gap = Mathf.Min(gap, (1 - crankT) * (float)Economy.CrankSeconds / speed); needle.V += 700; Sfx.Ui("ready", .6f);
         }
         static int Next(int a, int b) { int c = Random.Range(0, 6); while (c == a || c == b) c = (c + 1) % 6; return c; }
         void Seat(int i) { if (seated[i] <= 0) seated[i] = .01f; seatedV[i] = 14; flare.V -= 3; jolt.V -= .35f; if (boot[i]) Models.Tint(boot[i], Boots.Rubber[color[i]], Boots.Sole[color[i]], Color.white); }
@@ -93,7 +104,7 @@ namespace Bumbershooter
         internal void Follow(Vector3 eye, Quaternion look, float bob, float bobSize, float shown)
         {
             if (!rig) return; followed = true;
-            var p = Game.I.Player; bool show = shown > .02f && (lower < .999f || p.GripAmount > 0); if (rig.gameObject.activeSelf != show) rig.gameObject.SetActive(show); float dt = Clock.Raw, calm = Player.Calm ? .3f : 1;
+            var p = Game.I.Player; bool show = shown > .02f && (lower < .999f || p.GripAmount > 0); if (rig.gameObject.activeSelf != show) rig.gameObject.SetActive(show); float dt = Mathf.Min(Clock.Raw, .05f), calm = Player.Calm ? .3f : 1;
             // it trails behind the turn of your head and catches up with a little overshoot
             var want = Vector2.ClampMagnitude(GameInput.Now.Look * .55f, 5); swayV += ((want - sway) * 150 - swayV * 17) * dt; sway += swayV * dt;
             var local = Quaternion.Inverse(look) * p.Vel; drift = Vector3.Lerp(drift, new Vector3(local.x * -.006f, Mathf.Clamp(p.Airborne ? -.012f : 0, -.03f, .03f), local.z * -.004f), 1 - Mathf.Exp(-6 * dt));
@@ -131,7 +142,8 @@ namespace Bumbershooter
             }
             if (grip > 0)
             {
-                float e = Mathf.SmoothStep(0, 1, grip); at = Vector3.Lerp(at, rig.position + p.GripPos * Small, e) - rig.up * (e * (1 - e) * .5f);       // dips out of sight on the way rot = Quaternion.Slerp(rot, p.GripRot * Quaternion.Euler(0, -72, 0) * Quaternion.Euler(-90, 0, 0), e);
+                float e = Mathf.SmoothStep(0, 1, grip); at = Vector3.Lerp(at, rig.position + p.GripPos * Small, e) - rig.up * (e * (1 - e) * .5f);       // dips out of sight on the way
+                rot = Quaternion.Slerp(rot, p.GripRot * Quaternion.Euler(0, -72, 0) * Quaternion.Euler(-90, 0, 0), e);
             }
             front.SetPositionAndRotation(at, rot); front.localScale = new Vector3(-1, 1, 1) * (Girth + .12f * grip);
         }

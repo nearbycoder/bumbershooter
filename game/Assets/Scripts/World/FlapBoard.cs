@@ -41,7 +41,7 @@ namespace Bumbershooter
         public void Jump(long total) { shown = total; for (int i = 0; i < Cells; i++) cells[i] = new Cell { Old = Digit(i), New = Digit(i), T = 1, Dur = .16f }; }
 
         static readonly double[] Ten = { 1, 10, 100, 1e3, 1e4, 1e5, 1e6 };
-        int Digit(int cell) { double v = System.Math.Floor(shown + 1e-4); return cell > 0 && v < Ten[cell] ? Blank : (int)(v / Ten[cell] % 10); }
+        int Digit(int cell) { double v = System.Math.Min(9999999, System.Math.Floor(shown + 1e-4)); return cell > 0 && v < Ten[cell] ? Blank : (int)(v / Ten[cell] % 10); }
 
         public void Tick(float dt, long total, Transform stand)
         {

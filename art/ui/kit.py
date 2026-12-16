@@ -292,6 +292,13 @@ def ray(s):
 
 @art('dotsoft', 64, 64, grain=0)
 def dotsoft(s): s.defs.append('<radialGradient id="g"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'); s.raw('<circle cx="32" cy="32" r="31" fill="url(#g)"/>')
+@art('glim', 64, 64, grain=.4)
+def glim(s):
+    """The firefly that knows what to buy next. Head up, lantern down."""
+    s.shape(ellipse(32, 42, 12, 14), '#ffe98a', 4, shade=(-2, -3, '#ffc94a'), brush=0); s.glint([(26, 38), (26, 46)], 3); s.shape([(21, 32, 'c'), (32, 35), (43, 32, 'c'), (41, 20), (32, 15), (23, 20)], NIGHT, 4, brush=0)
+    s.dot(28, 22, 3, WHITE); s.dot(36, 22, 3, WHITE); s.stroke([(28, 15), (24, 7), (19, 6)], 2.8, amp=.2); s.stroke([(36, 15), (40, 7), (45, 6)], 2.8, amp=.2)
+@art('glim_wing', 44, 30, grain=0)
+def glim_wing(s): p = [(4, 20), (16, 6), (34, 4), (41, 13), (30, 23), (14, 25)]; s.fill(p, WHITE, .8); s.stroke(p, 2.8, INK, True, .9, amp=.2)
 @art('white', 8, 8, border=(2, 2, 2, 2), grain=0)
 def white(s): s.raw('<rect width="8" height="8" fill="#fff"/>')
 

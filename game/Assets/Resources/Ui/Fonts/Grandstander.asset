@@ -57,7 +57,7 @@ MonoBehaviour:
     renderMode: 0
     includeFontFeatures: 0
   m_SourceFontFile: {fileID: 0}
-  m_SourceFontFilePath: /home/nearby/.t3/worktrees/ducks/ui/art/ui/fonts/Grandstander-Bold.ttf
+  m_SourceFontFilePath: 
   m_AtlasPopulationMode: 0
   InternalDynamicOS: 0
   m_GlyphTable:

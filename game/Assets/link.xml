@@ -1,0 +1,4 @@
+<!-- Managed stripping is set to High (Editor/Setup.cs). Our own code is called by name from captures, so all of it stays. -->
+<linker>
+  <assembly fullname="Assembly-CSharp" preserve="all"/>
+</linker>

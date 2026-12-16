@@ -30,19 +30,34 @@ Shader "Bumber/Toon"
             #define KEY(name) name.rgb
         #endif
 
+        // World/Troupe.cs: one mesh, many moving parts. q = flicker seed, glow, sway, number of the part; _Bones = three rows of each part's matrix.
+        #if defined(_PUPPET)
+            CBUFFER_START(Puppet) float4 _Bones[192]; CBUFFER_END
+            float3x4 Bone(float4 q) { int i = (int)(q.w + 0.5) * 3; return float3x4(_Bones[i], _Bones[i + 1], _Bones[i + 2]); }
+            float3 World(float3 os, float4 q) { return mul(Bone(q), float4(os, 1)); }
+            float3 WorldNormal(float3 n, float4 q) { float3x3 m = (float3x3)Bone(q), t = transpose(m); return normalize(mul(m, n / max(float3(dot(t[0], t[0]), dot(t[1], t[1]), dot(t[2], t[2])), 1e-6)) + float3(0, 1e-6, 0)); }
+            #define SWAY(q) q.z
+            #define GLOW(q) (_Glow * q.y)
+        #else
+            float3 World(float3 os, float4 q) { return TransformObjectToWorld(os); }
+            float3 WorldNormal(float3 n, float4 q) { return TransformObjectToWorldNormal(n); }
+            #define SWAY(q) _Sway
+            #define GLOW(q) _Glow
+        #endif
+
         // Cloth hangs from its own origin: the further from it, the more the wind takes it.
-        float3 Placed(float3 os)
+        float3 Placed(float3 os, float4 q)
         {
-            float3 p = TransformObjectToWorld(os);
-            UNITY_BRANCH if (_Sway > 0)
+            float3 p = World(os, q); float sway = SWAY(q);
+            UNITY_BRANCH if (sway > 0)
             {
-                float3 o = TransformObjectToWorld(float3(0, 0, 0)); float3 from = p - o; float far = saturate(length(from) * 0.8), g = BGust(o.xz) * 0.8 + 0.25, t = _BTime.x;
+                float3 o = World(float3(0, 0, 0), q); float3 from = p - o; float far = saturate(length(from) * 0.8), g = BGust(o.xz) * 0.8 + 0.25, t = _BTime.x;
                 float wave = sin(t * 5.1 + dot(from, float3(2.1, 3.3, 1.7)) + o.x) * 0.22 + sin(t * 2.3 + o.z + from.y * 2.0) * 0.3;
-                p.xz += (_BWind.xy * (0.45 + wave) + float2(-_BWind.y, _BWind.x) * wave * 0.5) * (far * far * g * _Sway); p.y += far * far * g * 0.18 * _Sway;
+                p.xz += (_BWind.xy * (0.45 + wave) + float2(-_BWind.y, _BWind.x) * wave * 0.5) * (far * far * g * sway); p.y += far * far * g * 0.18 * sway;
             }
             UNITY_BRANCH if (_Leaf > 0)
             {
-                float h = max(0, p.y - 0.8) * 0.16, g = BGust(p.xz); float2 q = _BWind.xy * ((0.16 + 0.5 * g) * h * h) + sin(_BTime.x * float2(1.7, 2.1) + p.zx * 0.9 + p.y * 1.3) * (0.02 + 0.07 * g) * h; p.xz += q * _Leaf;
+                float h = max(0, p.y - 0.8) * 0.16, g = BGust(p.xz); float2 d = _BWind.xy * ((0.16 + 0.5 * g) * h * h) + sin(_BTime.x * float2(1.7, 2.1) + p.zx * 0.9 + p.y * 1.3) * (0.02 + 0.07 * g) * h; p.xz += d * _Leaf;
             }
             return p;
         }
@@ -57,16 +72,17 @@ Shader "Bumber/Toon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local_vertex _ _PUPPET
             #pragma multi_compile_fragment _ _MAIN_LIGHT_SHADOWS
-            struct A { float4 p : POSITION; float3 n : NORMAL; half4 c : COLOR; float2 seed : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };      // seed: glued lamps and windows carry their own flicker
+            struct A { float4 p : POSITION; float3 n : NORMAL; half4 c : COLOR; float4 q : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };      // seed: glued lamps and windows carry their own flicker
             struct V { float4 p : SV_POSITION; float3 ws : TEXCOORD0; half3 n : TEXCOORD1; float3 os : TEXCOORD2; half4 c : COLOR; half glow : TEXCOORD3; };
             V vert (A i)
             {
                 UNITY_SETUP_INSTANCE_ID(i);
-                V o; o.ws = Placed(i.p.xyz); o.p = TransformWorldToHClip(o.ws); o.n = TransformObjectToWorldNormal(i.n); o.os = i.p.xyz;
+                V o; o.ws = Placed(i.p.xyz, i.q); o.p = TransformWorldToHClip(o.ws); o.n = WorldNormal(i.n, i.q); o.os = i.p.xyz;
                 o.c = BKeys(i.c, KEY(_KeyA), KEY(_KeyB), KEY(_KeyC)); o.c.rgb *= _Color.rgb;
-                float3 at = TransformObjectToWorld(float3(0, 0, 0)); float s = frac(dot(at, float3(0.137, 0.71, 0.319)) + i.seed.x) * 40.0;
-                o.glow = _Glow * (0.86 + 0.10 * sin(_BTime.x * 3.1 + s) + 0.08 * sin(_BTime.x * 11.3 + s * 3.0) * sin(_BTime.x * 1.7 + s));
+                float3 at = TransformObjectToWorld(float3(0, 0, 0)); float s = frac(dot(at, float3(0.137, 0.71, 0.319)) + i.q.x) * 40.0;
+                o.glow = GLOW(i.q) * (0.86 + 0.10 * sin(_BTime.x * 3.1 + s) + 0.08 * sin(_BTime.x * 11.3 + s * 3.0) * sin(_BTime.x * 1.7 + s));
                 return o;
             }
             half4 frag (V i, bool front : SV_IsFrontFace) : SV_Target
@@ -92,9 +108,10 @@ Shader "Bumber/Toon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local_vertex _ _PUPPET
             float3 _LightDirection;
-            struct A { float4 p : POSITION; float3 n : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            float4 vert (A i) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(i); return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(Placed(i.p.xyz), TransformObjectToWorldNormal(i.n), _LightDirection))); }
+            struct A { float4 p : POSITION; float3 n : NORMAL; float4 q : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            float4 vert (A i) : SV_POSITION { UNITY_SETUP_INSTANCE_ID(i); return ApplyShadowClamping(TransformWorldToHClip(ApplyShadowBias(Placed(i.p.xyz, i.q), WorldNormal(i.n, i.q), _LightDirection))); }
             half4 frag () : SV_Target { return 0; }
             ENDHLSL
         }
@@ -107,9 +124,10 @@ Shader "Bumber/Toon"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
-            struct A { float4 p : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            #pragma multi_compile_local_vertex _ _PUPPET
+            struct A { float4 p : POSITION; float4 q : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V { float4 p : SV_POSITION; };
-            V vert (A i) { UNITY_SETUP_INSTANCE_ID(i); V o; o.p = TransformWorldToHClip(Placed(i.p.xyz)); return o; }
+            V vert (A i) { UNITY_SETUP_INSTANCE_ID(i); V o; o.p = TransformWorldToHClip(Placed(i.p.xyz, i.q)); return o; }
             half4 frag (V i) : SV_Target { return i.p.z; }
             ENDHLSL
         }

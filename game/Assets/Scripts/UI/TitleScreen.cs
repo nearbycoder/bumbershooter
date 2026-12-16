@@ -4,14 +4,14 @@ using UnityEngine.UI;
 
 namespace Bumbershooter
 {
-    /// <summary>The front of the game: the logo over the real place, one big label to press, three small ones.</summary>
+    /// <summary>The front of the game: the logo over the real place with Crumpet in front of it, one big label to press, three small ones.</summary>
     public sealed class TitleScreen
     {
         public bool IsOpen { get; private set; }
         public Tap First => ask.gameObject.activeSelf ? no : play;
         readonly RectTransform sheet, logo, boot, corner, ask; readonly RectTransform[] canopy = new RectTransform[2], drip = new RectTransform[9];
         readonly float[] dripAge = new float[9]; readonly Tap play, no; readonly TextMeshProUGUI playText, under; readonly Image sound; readonly CanvasGroup group;
-        readonly Tap fresh;
+        readonly Tap fresh; readonly Poster star = new Poster(); readonly Touch.Zone poke; float nudge; bool crossed;
         Bounce logoIn = new Bounce(0), playIn = new Bounce(0), bootIn = new Bounce(0), askIn = new Bounce(0); float age, fade;
 
         public TitleScreen(Transform safe)
@@ -29,9 +29,12 @@ namespace Bumbershooter
             playText = Kit.Text(p, "Play", 74, Kit.Ink, .5f, .5f, 42, 4, 310, 100).Fit(40); play = Tap.On(p, Go); play.Ring = -6; play.Grow = 1.06f;
             under = Kit.Text(sheet, "", 40, Kit.Cream, .5f, 0, 0, 112, 800, 56, Kit.Face.BodyInk);
 
-            corner = Kit.Box(sheet, "corner", 0, 0, 0, 0); fresh = Small("icon_new", 100, Ask); Small("icon_settings", 232, () => Game.I.Ui.Pause.Open());
-            sound = Small("icon_sound", 364, () => { Prefs.SetMuted(!Prefs.Muted); sound.Swap(Prefs.Muted ? "icon_mute" : "icon_sound", .74f); }).transform.GetChild(1).GetComponent<Image>();
-            Kit.Text(sheet, "v" + Application.version, 28, Kit.Cream.Fade(.8f), 1, 0, -24, 34, 200, 40, Kit.Face.BodyInk, TextAlignmentOptions.Right).rectTransform.Pivot(1, .5f);
+            float hand = Player.TitleSide; corner = Kit.Box(sheet, "corner", hand > 0 ? 1 : 0, 0, 0, 0);          // the small buttons lie under the Stand, the version under Crumpet
+            fresh = Small("icon_new", -364 * hand, Ask); Small("icon_settings", -232 * hand, () => Game.I.Ui.Pause.Open()); sound = Small("icon_sound", -100 * hand, () => { Prefs.SetMuted(!Prefs.Muted); sound.Swap(Prefs.Muted ? "icon_mute" : "icon_sound", .74f); }).transform.GetChild(1).GetComponent<Image>();
+            if (Application.platform is RuntimePlatform.WindowsPlayer or RuntimePlatform.LinuxPlayer or RuntimePlatform.OSXPlayer && !Dev.Args.Has("soak"))          // out of the game. Not for the soak test, which presses everything there is
+                Small("icon_leave", -100 * hand, Application.Quit).Rect().anchoredPosition += new Vector2(0, 132);
+            Kit.Text(sheet, "v" + Application.version, 28, Kit.Cream.Fade(.8f), hand > 0 ? 0 : 1, 0, 24 * hand, 34, 200, 40, Kit.Face.BodyInk, hand > 0 ? TextAlignmentOptions.Left : TextAlignmentOptions.Right).rectTransform.Pivot(hand > 0 ? 0 : 1, .5f);
+            var her = Kit.Box(sheet, "crumpet", 0, 0, 0, 0, 420, 420); her.gameObject.AddComponent<Hit>().raycastTarget = true; poke = her.gameObject.AddComponent<Touch.Zone>(); her.SetAsFirstSibling();
 
             ask = Kit.Box(sheet, "ask", .5f, 0, 0, 260, 720, 330); Kit.Patch(ask, "sheet", .5f, .5f, 0, 0, 720, 330); Kit.Pic(ask, "icon_new", 0, 1, 70, -62, .9f);
             Kit.Text(ask, "Start again?", 66, Kit.Ink, .5f, .5f, 20, 78, 600, 90);
@@ -55,23 +58,35 @@ namespace Bumbershooter
             IsOpen = true; age = 0; fade = 0; sheet.Show(true); group.blocksRaycasts = true; var P = Game.I.P; bool been = P.total > 0 || P.shots > 0;
             playText.text = P.finished ? "Once more" : been ? "Carry on" : "Play"; Kit.Begin();
             if (been) { Kit.Put(P.Place.Name); Kit.Put(" • "); Kit.Long(P.total); Kit.Put(" brollies"); } Kit.Into(under); fresh.Show(been);
-            corner.anchoredPosition = new Vector2(been ? 0 : -132, 0);
-            sound.Swap(Prefs.Muted ? "icon_mute" : "icon_sound", .74f); logoIn.Snap(0); logoIn.To = 1; playIn.Snap(0); bootIn.Snap(0); ask.Show(false);
+            crossed = Prefs.Muted; sound.Swap(crossed ? "icon_mute" : "icon_sound", .74f); logoIn.Snap(0); logoIn.To = 1; playIn.Snap(0); bootIn.Snap(0); ask.Show(false);
             GameInput.CaptureMouse(false); Music.PlayTitle();
         }
-        public void Close() { if (!IsOpen) return; IsOpen = false; group.blocksRaycasts = false; Music.SetPlace(Game.I.P.place); }
+        public void Close() { if (!IsOpen) return; IsOpen = false; group.blocksRaycasts = false; star.Leave(); Music.SetPlace(Game.I.P.place); }
         public void Back() { if (ask.gameObject.activeSelf) Asking(false); }
         /// <summary>Start again? Not without asking.</summary>
         public void Ask() => Asking(true);
         void Asking(bool on) { ask.Show(on); play.Show(!on); under.Show(!on); askIn.Snap(.6f); askIn.To = 1; Game.I.Ui.Select(on ? no : play); }
         void Go() { Sfx.Ui("buy_big"); if (Game.I.P.shots == 0 && Game.I.P.total == 0) Game.I.NewGame(); else Game.I.Play(); }
 
+        static Vector2 Pointer(Vector2 without)
+        {
+            var m = UnityEngine.InputSystem.Mouse.current; if (m == null || GameInput.Device != Device.Mouse) return without; var at = m.position.ReadValue(); return float.IsNaN(at.x + at.y) ? without : new Vector2(Mathf.Clamp01(at.x / Screen.width), Mathf.Clamp01(at.y / Screen.height));
+        }
+
         public void Tick(float dt)
         {
-            if (!sheet.gameObject.activeSelf) return; age += dt; fade = Mathf.MoveTowards(fade, IsOpen ? 1 : 0, dt * (IsOpen ? 2.5f : 4)); group.alpha = fade;
+            var ui = Game.I.Ui; var on = ui.Selected; if (star.On || IsOpen) star.Tick(dt, Pointer(ui.ToViewport(on ? (RectTransform)on.transform : play.Rect())));
+            if (!sheet.gameObject.activeSelf) return; age += dt; fade = Mathf.MoveTowards(fade, IsOpen ? 1 : 0, dt * (IsOpen ? 2.5f : 4)); group.alpha = fade; group.interactable = IsOpen && !ui.Pause.IsOpen;          // or the pad wanders off the settings on to 'start again'
+            if (crossed != Prefs.Muted) { crossed = Prefs.Muted; sound.Swap(crossed ? "icon_mute" : "icon_sound", .74f); }
             if (!IsOpen && fade <= 0) { sheet.Show(false); return; }
-            float l = logoIn.Step(dt, 1.7f, .5f), b = bootIn.Step(dt, 1.5f, .62f), room = Mathf.Min(1, Game.I.Ui.Size.x / 1500); bool still = Prefs.Calm;
-            float side = Game.I.Ui.Size.x > 1700 ? -84 : 0;        // the Stand is on the right, so everything else leans a little to the left
+            float l = logoIn.Step(dt, 1.7f, .5f), b = bootIn.Step(dt, 1.5f, .62f), room = Mathf.Min(1, ui.Size.x / 1500); bool still = Prefs.Calm;
+            float wide = ui.Size.x, side = wide > 1700 ? -30 * Player.TitleSide : 0;
+            if (IsOpen)
+            {   // the middle of what the logo leaves free
+                float all = ui.Root.pixelRect.width / ui.Root.scaleFactor, hand = Player.TitleSide, cut = hand > 0 ? ui.Notch : all - ui.Notch - wide; star.Show(hand * ((cut + Mathf.Clamp((wide / 2 + side * hand - 520 * room) * .5f + 95, 270, 400)) / all * 2 - 1));
+                poke.GetComponent<RectTransform>().anchoredPosition = Vector2.Scale(star.Viewport, ui.Size); if (poke.Pressed) { poke.Pressed = false; star.Poke(); }
+            }
+            if (IsOpen && !still && (nudge -= dt) < 0) { nudge = 4.5f; if (age > 3) { play.Lean.Kick(64); play.Size.Kick(1.4f); } }            // go on
             if (age > .45f) playIn.To = 1; if (age > .7f) bootIn.To = 1; float out_ = IsOpen ? 0 : 1 - fade;
             logo.anchoredPosition = new Vector2(side, -336 + (1 - l) * 760 + out_ * 500 + (still ? 0 : Mathf.Sin(age * .9f) * 7));
             logo.Turn((1 - l) * -6 + (still ? 0 : Mathf.Sin(age * .7f) * .8f)); logo.Scale(room * .98f);

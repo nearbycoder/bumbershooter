@@ -69,7 +69,7 @@ namespace Bumbershooter
                 gainAge += dt; gain.anchoredPosition = new Vector2(144, -132 - 14 * Mathf.Exp(-9 * gainAge));
                 gainText.alpha = Mathf.Clamp01(Mathf.Min(gainAge * 9, (1.9f - gainAge) * 3));
             }
-            purseIn.To = g.Ui.Shop.IsOpen ? 1 : 0; if (!purseIn.Still) purse.anchoredPosition = new Vector2(-520 * purseIn.Step(dt, 2.6f, .9f), 0);
+            purseIn.To = g.Ui.Shop.IsOpen || g.Finale.Running ? 1 : 0; if (!purseIn.Still) purse.anchoredPosition = new Vector2(-520 * purseIn.Step(dt, 2.6f, .9f), 0);
         }
 
         // ---------------------------------------------------------------- the count
@@ -88,6 +88,8 @@ namespace Bumbershooter
             goal = Kit.Pic(thread, "red", 1, .5f, 38, 6, .78f).rectTransform; needle = Kit.Pic(thread, "needle", 0, .5f, 0, 0, .74f).rectTransform.Pivot(.11f, .5f);
             rate = Kit.Text(count, "", 38, Kit.Butter, .5f, 1, 0, -184, 300, 50, Kit.Face.HeadInk); rate.alpha = 0;
         }
+        /// <summary>Brollies coming home a second, lately.</summary>
+        public double Rate => perSecond;
         /// <summary>0 at nothing, 1 at a million, each power of ten the same length of thread.</summary>
         public static float Progress(long total) => Mathf.Clamp01(Mathf.Log10(1 + total) / 6);
         void TickCount(Game g, float dt)
@@ -110,7 +112,7 @@ namespace Bumbershooter
             {
                 fitted = g.Ui.Size.x; beside = g.Ui.Shop.Width; float full = Mathf.Clamp((fitted - 700) / 1000, .6f, 1);            // a squarish screen leaves less sky between purse and pause
                 float k = aside.Step(dt, 2.4f, .85f), room = fitted - beside; count.anchoredPosition = new Vector2(k * (beside * .5f + 10), 0);
-                count.Scale(Mathf.Lerp(full, Mathf.Min(full, room / 800), k)); bool hide = room < 420; count.Group().alpha = hide ? 1 - k : 1;
+                count.Scale(Mathf.Lerp(full, Mathf.Min(full, room / 800), k)); bool hide = room < 290; count.Group().alpha = hide ? 1 - k : 1;
             }
             if ((rateIn -= dt) < 0)
             {
@@ -123,7 +125,7 @@ namespace Bumbershooter
         // ---------------------------------------------------------------- reticle
 
         RectTransform reticle; Image dropFill, flare; readonly Image[] boot = new Image[2]; Bounce punch = new Bounce(1), open = new Bounce(0); int barrels = 2, look;
-        bool near; readonly int[] one = new int[1];
+        bool near; readonly int[] one = new int[1]; Ribs ribs;
         void BuildReticle()
         {
             reticle = Kit.Sheet(root, "reticle").At(.5f, .5f, 0, 0, 10, 10); flare = Kit.Pic(reticle, "flare", .5f, .5f, 0, 0, .72f); flare.color = Kit.Butter.Fade(0);
@@ -131,13 +133,14 @@ namespace Bumbershooter
             dropFill.fillOrigin = 0; dropFill.color = Kit.C("bfe6f2").Fade(.5f);
             Kit.Pic(reticle, "drop", .5f, .5f, 0, 12, .62f); Kit.Pic(reticle, "dropspot", .5f, .5f, 0, 0, .8f);
             for (int i = 0; i < 2; i++) boot[i] = Kit.Pic(reticle, "boot_tiny", .5f, .5f, -17 + i * 35, -50, .8f);
+            ribs = Ribs.On(reticle);
         }
         void TickReticle(Game g, float dt)
         {
-            bool on = !g.Ui.Modal && !g.Launcher.Hidden && g.Player.Holding < 0; reticle.Show(on); if (!on) return;
+            bool on = !g.Ui.Modal && !g.Launcher.Hidden && g.Player.Holding < 0 && !g.Finale.Lowered; reticle.Show(on); if (!on) return;
             int n = g.Launcher.InBarrels; if (n < barrels) { punch.Snap(1.28f); punch.To = 1; } else if (n > barrels) punch.Kick(3);
             if (n != barrels) { barrels = n; for (int i = 0; i < 2; i++) boot[i].Swap(i < n ? "boot_tiny" : "boot_gone", .8f); }
-            if ((++look & 3) == 0) near = g.Sky.Aim(g.Player.Eye, g.Player.Aim, Mathf.Max(2, (float)Economy.Burst(g.P.me.burst)), 1, one) > 0;
+            ribs.Tick(g.Wind, dt); if ((++look & 3) == 0) near = g.Sky.Aim(g.Player.Eye, g.Player.Aim, Mathf.Max(2, (float)Economy.Burst(g.P.me.burst)), 1, one) > 0;
             open.To = near && n > 0 ? 1 : 0; float o = open.Step(dt, 5, .5f); flare.color = Kit.Butter.Fade(Mathf.Clamp01(o)); flare.transform.Scale(.72f + .28f * o);
             flare.rectTransform.Turn(o * 22);
             dropFill.fillAmount = Mathf.Lerp(.14f, .72f, g.Launcher.Loaded);
@@ -162,11 +165,13 @@ namespace Bumbershooter
         }
         public bool Prompted => prompted;
         /// <summary>What the free hand could do right now ("Take"), or null. On a touch screen the hand button says it.</summary>
-        public string Offer => promptGone < .1f && promptGlyph == Glyph.Interact ? promptWords : null;
+        public string Offer => promptGone < .1f && promptGlyph == Glyph.Interact && !Busy ? promptWords : null;
+        /// <summary>The wireless is asking for the same key: one question at a time.</summary>
+        static bool Busy => Game.I.Ui.Radio.Ringing;
         void TickPrompt(float dt)
         {
             promptGone = prompted ? 0 : promptGone + dt;
-            bool want = promptGone < .1f && !Game.I.Ui.Modal && !(promptGlyph == Glyph.Interact && GameInput.Device == Device.Touch);
+            bool want = promptGone < .1f && !Game.I.Ui.Modal && !(promptGlyph == Glyph.Interact && (Busy || GameInput.Device == Device.Touch));
             if (want && promptIn.To == 0) Sfx.Ui("ui_move", .35f, 1.2f); promptIn.To = want ? 1 : 0; prompted = false; float s = promptIn.Step(dt, 5, .5f);
             promptUp.To = Mathf.Max(0, Game.I.Ui.Radio.Top - 90); promptBox.Show(s > .02f);
             if (s <= .02f) { promptUp.Snap(promptUp.To); return; } promptBox.anchoredPosition = new Vector2(0, 150 + promptUp.Step(dt, 2.6f, .75f));
@@ -194,14 +199,14 @@ namespace Bumbershooter
         }
         void TickFan(Game g, float dt)
         {
-            double v = g.P.StandValue; bool any = v > 0; fanIn.To = any && !g.Ui.Shop.IsOpen ? 1 : 0; float s = fanIn.Step(dt, 3.4f, .55f); fan.Show(s > .01f);
-            if (s <= .01f) return; fan.Scale(hand ? s * .86f : s);
-            if (hand != (GameInput.Device == Device.Touch)) { hand = !hand; fanDirty = true; if (hand) fan.At(1, 1, -226, -232); else fan.At(1, 0, -170, 60); }        // phones: under the bell
+            double v = g.P.StandValue; bool any = v > 0 && !g.Finale.Running; fanIn.To = any && !g.Ui.Shop.IsOpen && !(hand && g.Ui.Ceremony.IsOpen) ? 1 : 0; float s = fanIn.Step(dt, 3.4f, .55f); fan.Show(s > .01f);
+            if (s <= .01f) return; fan.Scale(hand ? s * .86f * g.Ui.Grip : s);
+            if (hand != (GameInput.Device == Device.Touch)) { hand = !hand; fanDirty = true; if (!hand) fan.At(1, 0, -170, 60); } if (hand) fan.At(1, 1, -226 * g.Ui.Grip, -232 * g.Ui.Grip);        // phones: under the bell
             fanWait -= dt; if (fanDirty && fanWait < 0) { fanDirty = false; fanWait = .2f; Arrange(g.P); }
             if (v != worthShown && any) { if (v > worthShown) plateKick.Kick(1.6f); worthShown = v; Kit.Begin(); Kit.Short(v); Kit.Into(worth); }
             if ((wantIn -= dt) < 0) { wantIn = .3f; double need = Shop.NextPrice(g.P); buys = any && need > 0 && g.P.buttons + v >= need; }
             plate.Scale(plateKick.Step(dt, 4.5f, .4f) * (buys && !Prefs.Calm ? 1 + .045f * Mathf.Max(0, Kit.Alternate(.9f)) : 1)); bell.Set(Glyph.Cash);
-            bellIn.alpha = Mathf.MoveTowards(bellIn.alpha, buys && GameInput.Device != Device.Touch && !g.P.autoBell ? 1 : 0, dt * 4);
+            bellIn.alpha = Mathf.MoveTowards(bellIn.alpha, buys && GameInput.Device != Device.Touch && !g.P.autoBell && !(promptIn.To > 0 && promptGlyph == Glyph.Cash) ? 1 : 0, dt * 4);
             for (int i = 0; i < Fan; i++) if (foldedKind[i] >= 0 && !foldedIn[i].Still) folded[i].transform.Scale(foldedIn[i].Step(dt, 4, .45f));
         }
         /// <summary>Up to seven umbrellas, shared out fairly between the kinds that are waiting.</summary>
@@ -224,40 +229,39 @@ namespace Bumbershooter
 
         // ---------------------------------------------------------------- stickers
 
-        RectTransform sticker, stickerLabel; Image stickerPic; TextMeshProUGUI stickerName; readonly Queue<int> stickers = new Queue<int>();
-        float stickerAge = -1, stickerTop, stickerRest; bool slapped;
+        const float Stay = 2.5f, Read = 1.2f;
+        RectTransform sticker, stickerLabel; Image stickerPic; readonly Image[] under = new Image[3]; TextMeshProUGUI stickerName, stickerMore; readonly List<int> stickers = new List<int>();
+        float stickerAge = -1, stickerRest; int dealt; Vector2 stickerAt, away; bool slapped; Bounce stickerKick = new Bounce(1), labelIn = new Bounce(0);
         void BuildSticker()
         {
-            sticker = Kit.Sheet(root, "sticker", 45).At(1, 1, -170, -200, 10, 10);
-            stickerLabel = Kit.Patch(sticker, "label", .5f, .5f, 0, -128, 300, 80).rectTransform.Turn(2);
-            stickerName = Kit.Text(stickerLabel, "", 36, Kit.Ink, .5f, .5f, 0, 1, 260, 60).Fit(22); stickerPic = Kit.Pic(sticker, "sticker_0", .5f, .5f, 0, 0, 1.35f);
-            sticker.Show(false);
+            sticker = Kit.Sheet(root, "sticker", 45).At(1, 1, -170, -200, 10, 10); for (int i = 0; i < 3; i++) under[i] = Kit.Pic(sticker, "sticker_0", .5f, .5f, 0, 0, 1.2f);
+            stickerLabel = Kit.Patch(sticker, "label", .5f, .5f, 0, -128, 300, 80).rectTransform.Turn(2); stickerName = Kit.Text(stickerLabel, "", 36, Kit.Ink, .5f, .5f, 0, 1, 260, 60).Fit(22);
+            stickerMore = Kit.Text(stickerLabel, "", 32, Kit.Cream, .5f, 0, 0, -18, 300, 44, Kit.Face.BodyInk); stickerPic = Kit.Pic(sticker, "sticker_0", .5f, .5f, 0, 0, 1.35f); sticker.Show(false);
         }
-        /// <summary>Slaps a sticker on the corner of the screen, then files it in the ledger.</summary>
-        public void Sticker(int index) => stickers.Enqueue(index);
+        /// <summary>Slaps a sticker on the corner of the screen, then files it in the ledger. Several at once come as one fan.</summary>
+        public void Sticker(int index) => stickers.Add(index);
         void TickSticker(float dt)
         {
+            var ui = Game.I.Ui; bool touch = GameInput.Device == Device.Touch, room = !ui.Title.IsOpen && !ui.Ceremony.IsOpen && !card.gameObject.activeSelf && !ui.Namer.IsOpen && !(touch && ui.Shop.IsOpen);
             if (stickerAge < 0)
             {
-                if (Game.I.Ui.Ceremony.IsOpen) stickerRest = .6f; if ((stickerRest -= dt) > 0 || stickers.Count == 0) return; int i = stickers.Dequeue(); stickerPic.Swap("sticker_" + i, 1.35f);
-                stickerName.text = Stickers.All[i].Name; stickerAge = 0; slapped = false; sticker.Show(true); stickerTop = Game.I.Ui.Shop.IsOpen ? -390 : -200;
+                if (!room) stickerRest = Mathf.Max(stickerRest, 1); if ((stickerRest -= dt) > 0 || stickers.Count == 0) return; dealt = stickers.Count; int top = stickers[dealt - 1]; stickerPic.Swap("sticker_" + top, 1.35f);
+                for (int i = 0; i < 3; i++) { under[i].Show(i < dealt - 1); if (i < dealt - 1) under[i].Swap("sticker_" + stickers[dealt - 2 - i], 1.2f); under[i].transform.localScale = Vector3.zero; }
+                stickerName.text = Stickers.All[top].Name; Kit.Begin(); if (dealt > 1) { Kit.Put("and "); Kit.Long(dealt - 1); Kit.Put(" more"); } Kit.Into(stickerMore); stickerAge = 0; slapped = false; sticker.Show(true);
+                if (touch) { sticker.At(0, 1, 0, 0); stickerAt = new Vector2(186, -300); } else { sticker.At(1, 1, 0, 0); stickerAt = new Vector2(-170, ui.Shop.IsOpen ? -390 : -200); }       // phones have their buttons on the right
             }
-            stickerAge += dt; float t = stickerAge;
+            stickerAge += dt; if (!room && stickerAge < Stay) { if (stickerAge < Read) dealt = 0; stickerAge = Stay; } float t = stickerAge;
             if (t < .22f)
             {
-                float k = t / .22f; stickerPic.transform.Scale(Mathf.Lerp(3.2f, .92f, k * k)); stickerPic.rectTransform.Turn(Mathf.Lerp(-50, -8, k));
-                stickerPic.color = Color.white.Fade(k * 2); sticker.anchoredPosition = new Vector2(-170, stickerTop); stickerLabel.localScale = Vector3.zero; return;
+                float k = t / .22f; stickerPic.transform.Scale(Mathf.Lerp(3.2f, .92f, k * k)); stickerPic.rectTransform.Turn(Mathf.Lerp(-50, -8, k)); stickerPic.color = Color.white.Fade(k * 2); sticker.anchoredPosition = stickerAt; stickerLabel.localScale = Vector3.zero; return;
             }
-            if (!slapped) { slapped = true; Sfx.Ui("sticker"); stickerKick.Snap(.86f); stickerKick.To = 1; labelIn.Snap(0); labelIn.To = 1; }
-            stickerPic.transform.Scale(stickerKick.Step(dt, 4.5f, .35f)); if (t > .4f) stickerLabel.Scale(labelIn.Step(dt, 4.5f, .5f));
-            if (t > 2.5f)
-            {
-                float k = Mathf.Clamp01((t - 2.5f) / .55f); k *= k; stickerLabel.Scale(1 - k);
-                sticker.anchoredPosition = new Vector2(-170 - k * (Game.I.Ui.Size.x - 120), stickerTop + Mathf.Sin(k * 3.1f) * 120 - k * 500);
-                stickerPic.transform.Scale(1 - k * .8f); stickerPic.rectTransform.Turn(-8 + k * 300); if (k >= 1) { stickerAge = -1; sticker.Show(false); }
-            }
+            if (!slapped) { slapped = true; Sfx.Ui("sticker"); stickerKick.Snap(.86f); stickerKick.To = 1; labelIn.Snap(0); labelIn.To = 1; stickerPic.color = Color.white; }
+            float s = stickerKick.Step(dt, 4.5f, .35f), l = t > .3f ? labelIn.Step(dt, 4.5f, .5f) : 0, leave = Mathf.Clamp01((t - Stay) / .5f); leave *= leave; stickerPic.transform.Scale(s * (1 - leave * .8f)); stickerPic.rectTransform.Turn(-8 + leave * 300); stickerLabel.Scale(l * (1 - leave));
+            for (int i = 0; i < 3; i++) { float a = (90 + (i - 1) * 52) * Mathf.Deg2Rad; under[i].transform.Scale(Mathf.Clamp01(l) * (1 - leave)); under[i].rectTransform.anchoredPosition = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (62 * l); under[i].rectTransform.Turn((i - 1) * -19); }
+            if (leave <= 0) return; if (ui.Shop.IsOpen && !touch) { var v = ui.ToViewport(ui.Shop.TabAt(Shop.Ledger)); away = new Vector2((v.x - 1) * ui.Size.x, (v.y - 1) * ui.Size.y) - stickerAt; } else away = new Vector2(touch ? -460 : 120 - ui.Size.x, touch ? 0 : -500);
+            sticker.anchoredPosition = stickerAt + away * leave + new Vector2(0, Mathf.Sin(leave * 3.1f) * 120);          // into the ledger, or off to where the roll lives
+            if (leave >= 1) { stickers.RemoveRange(0, Mathf.Min(dealt, stickers.Count)); stickerAge = -1; stickerRest = 4; sticker.Show(false); }
         }
-        Bounce stickerKick = new Bounce(1), labelIn = new Bounce(0);
 
         // ---------------------------------------------------------------- the place's name across the sky
 

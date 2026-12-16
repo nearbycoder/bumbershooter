@@ -12,8 +12,8 @@ namespace Bumbershooter
         /// <summary>One brolly's seat on the wind.</summary>
         public struct Rider { public int Flock; public Vector3 Own; public float Along, Speed, Seed; }
 
-        struct Flock { public float Y, Z, A, B, C, Big; public int Ring; }
-        readonly Flock[] flocks = new Flock[512]; int next; int place; float gust, time; Vector3 heart;
+        struct Flock { public float Y, Z, A, B, C, Big, Reach; public int Ring; }
+        readonly Flock[] flocks = new Flock[512]; int next; int place; float gust, time, deep; Vector3 heart;
 
         // per place: metres per second, length of the way, how the canopy leans into it, how often it tumbles
         static readonly float[] speeds = { 8, 10.5f, 15, 10.5f }, lengths = { 180, In + Round + In, 200, 400 }, leans = { .05f, .045f, .042f, .03f }, roughs = { .25f, .4f, 2.2f, .35f };
@@ -31,6 +31,9 @@ namespace Bumbershooter
         /// <summary>Scale at the ends of the way, so nothing pops.</summary>
         public float Show(float along) { float end = Mathf.Clamp01((lengths[place] - along) / 14); return end * end * (3 - 2 * end); }
 
+        /// <summary>How deep the sky is, by how much blows through it (drawn brollies a second): a handful comes low, slow and close, a flood fills it to the horizon.</summary>
+        public void Supply(float perSecond) => deep = Ease(Mathf.Log(Mathf.Max(.4f, perSecond) / .4f, 2) / 4);
+
         public void Reset(int newPlace) { place = newPlace; heart = default; }
         public void Tick(float dt, float newGust, Vector3 player) { time += dt; gust = newGust; heart = Vector3.Lerp(heart, player * .7f, 1 - Mathf.Exp(-.25f * dt)); }
 
@@ -40,9 +43,10 @@ namespace Bumbershooter
             int was = next; next = (next + 1) % flocks.Length; var f = new Flock { A = Random.value * 6.28f, B = Random.value * 6.28f, C = Random.value * 6.28f, Big = 1 + Mathf.Sqrt(size) * .75f };
             if (place == 1) f.Ring = Random.value < .22f ? 3 : Random.Range(0, 3);
             if (place == 3) { f.Ring = Random.Range(0, 5); f.A = Random.value * 6.28f; f.Y = Random.Range(-1f, 1f); flocks[next] = f; return next; }
-            float near = Random.value; near = Mathf.Lerp(Layout.SkyNear + 3, Layout.SkyFar - 4, near * (.55f + .45f * near));
+            float near = Random.value; near = Mathf.Lerp(Layout.SkyNear + 3, Layout.SkyFar - 4, near * (.55f + .45f * near)); f.Reach = 1;
             f.Z = near; f.Y = Mathf.Lerp(Layout.SkyLow + 2.5f, Layout.SkyHigh - 3, Random.value) * Mathf.Lerp(.72f, 1, near / Layout.SkyFar);
-            if (place < 2 && Random.value < .4f && flocks[was].Z > 0) { f.Y = Mathf.Clamp(flocks[was].Y + Random.Range(-3f, 3f), Layout.SkyLow + 2, Layout.SkyHigh - 2); f.Z = flocks[was].Z + Random.Range(-4f, 4f); f.A = flocks[was].A; f.B = flocks[was].B; }
+            if (place == 0 && Random.value > deep * .85f) { f.Reach = Random.Range(.34f, .44f); f.Z = Random.Range(12.5f, Mathf.Lerp(19, 24, deep)); f.Y = Random.Range(5.6f, 7) + (f.Z - 12.5f) * Random.Range(.05f, .3f); }
+            else if (place < 2 && Random.value < .4f && flocks[was].Z > 0 && flocks[was].Reach == 1) { f.Y = Mathf.Clamp(flocks[was].Y + Random.Range(-3f, 3f), Layout.SkyLow + 2, Layout.SkyHigh - 2); f.Z = flocks[was].Z + Random.Range(-4f, 4f); f.A = flocks[was].A; f.B = flocks[was].B; }
             flocks[next] = f; return next;
         }
 
@@ -57,7 +61,7 @@ namespace Bumbershooter
         public float Pace(in Rider r) => speeds[place] * r.Speed * (1 + gust * (place == 2 ? .45f : .55f));
 
         /// <summary>Ribbons sweep round you in a wide arc instead of passing on a straight line: more of them in view, for longer.</summary>
-        static float Arc(float x, float z) { float k = x / Half; return z + k * k * (74 - z) * .85f; }
+        static float Arc(float x, float z, float end = 74) { float k = x / Half; return z + k * k * (end - z) * .85f; }
 
         static float Ease(float t) { t = Mathf.Clamp01(t); return t * t * (3 - 2 * t); }
 
@@ -81,7 +85,8 @@ namespace Bumbershooter
                 case 0:
                 {   // long lazy waves, and now and then one of them swoops
                     float dip = Mathf.Max(0, Mathf.Sin(s * .052f + r.Seed * 50)); dip *= dip; dip *= dip;
-                    return new Vector3(s - Half - 5 + r.Own.x, f.Y + 2.3f * Mathf.Sin(s * .061f + f.A) + 1.0f * Mathf.Sin(s * .137f + f.B) + r.Own.y * loose + bob - 2.6f * dip * flutter, Arc(s - Half - 5, f.Z) + 4.5f * Mathf.Sin(s * .037f + f.C) + r.Own.z * loose);
+                    float lazy = f.Reach, x = s - Half - 5;                                       // the near ones cover half the ground in the same time
+                    return new Vector3(x * lazy + r.Own.x, f.Y + (2.3f * Mathf.Sin(s * .061f + f.A) + 1.0f * Mathf.Sin(s * .137f + f.B)) * (lazy < 1 ? .4f : 1) + r.Own.y * loose + bob - 2.6f * dip * flutter * lazy, Arc(x, f.Z, lazy < 1 ? 48 : 74) + 4.5f * lazy * Mathf.Sin(s * .037f + f.C) + r.Own.z * loose);
                 }
                 case 1:
                 {   // over the roofs on the left, down into the street, twice round a whirlwind that widens as it climbs, out over the roofs on the right

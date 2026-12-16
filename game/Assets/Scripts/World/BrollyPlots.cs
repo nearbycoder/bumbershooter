@@ -32,15 +32,49 @@ namespace Bumbershooter
             for (int i = 0; i < 12; i++) { Block(Layout.FrogRest(i), 1.3f); Block(Layout.VaneSpot(i), 1); }
             for (int i = 0; i < 5; i++) Block(Layout.MateSpot(i), 1.5f);
             foreach (var t in Things[place]) Block(new Vector3(t.x, 0, t.y), t.z * .8f + .5f);
+            if (place == 1) for (int i = 0; i < blocked.Length; i++) blocked[i] |= Mathf.Abs(Centre(i).x) > 13.5f;                // nothing but the street: the rest is front gardens
         }
+        /// <summary>
+        /// The way from a to b on foot, or by leaps: b itself, or a spot beside the first house, boat, perch or umbrella stand that is in the way.
+        /// Ask again from there. What stands around a or b themselves does not count, you have to get in and out somehow.
+        /// </summary>
+        public static Vector3 Route(int place, Vector3 a, Vector3 b)
+        {
+            float first = 1; var to = b; var d = new Vector2(b.x - a.x, b.z - a.z); float far2 = d.sqrMagnitude; if (far2 < .5f) return b;
+            void Beside(float cx, float cz, float r)
+            {
+                float x = cx - a.x, z = cz - a.z, t = (x * d.x + z * d.y) / far2; if (t <= .02f || t >= first) return;
+                float ox = a.x + d.x * t - cx, oz = a.z + d.y * t - cz, off = ox * ox + oz * oz; if (off >= r * r || x * x + z * z < r * r || (b.x - cx) * (b.x - cx) + (b.z - cz) * (b.z - cz) < r * r) return;
+                off = Mathf.Sqrt(off); if (off < .05f) { float far = Mathf.Sqrt(far2); ox = d.y / far; oz = -d.x / far; off = 1; }
+                first = t; float k = (r + .35f) / off; to = new Vector3(cx + ox * k, a.y, cz + oz * k);
+            }
+            foreach (var t in Things[place]) Beside(t.x, t.y, t.z * .8f + .4f);
+            Beside(Layout.Stand.x, Layout.Stand.z, 1.15f); for (int i = 0; i < Game.I.P.mates.Count; i++) { var m = Layout.MateSpot(i); Beside(m.x, m.z, .75f); }
+            return to;
+        }
+
+        static readonly Vector3 HomePlot = Layout.Stand + new Vector3(3.4f, 0, 4.2f);                 // the open water the frogs look out on
+
         void Block(Vector3 c, float r) { for (int i = 0; i < blocked.Length; i++) if ((Centre(i) - new Vector3(c.x, 0, c.z)).sqrMagnitude < r * r) blocked[i] = true; }
         static Vector3 Centre(int i) => new Vector3((i % Side - Side / 2 + .5f) * Plot, 0, (i / Side - Side / 2 + .5f) * Plot);
 
+        /// <summary>The nearest open water: p itself unless something stands there.</summary>
+        public Vector3 Open(Vector3 p)
+        {
+            int cx = Mathf.FloorToInt(p.x / Plot) + Side / 2, cy = Mathf.FloorToInt(p.z / Plot) + Side / 2;
+            for (int k = 0; k < spiral.Length; k++)
+            {
+                int x = cx + spiral[k].x, y = cy + spiral[k].y; if (x < 0 || y < 0 || x >= Side || y >= Side || blocked[y * Side + x]) continue;
+                return k == 0 ? p : Centre(y * Side + x);
+            }
+            return p;
+        }
+
         /// <summary>Where a brolly hit up there should come down: under it, kicked on a little, drawn in to between 6 and 45 m from you and on to the open water between the scenery.</summary>
-        public Vector3 Find(Vector3 from, Vector3 push, Vector3 player, bool around, out int cell)
+        public Vector3 Find(Vector3 from, Vector3 push, Vector3 player, bool around, float home, out int cell)
         {
             var d = new Vector3(from.x + push.x * 4 - player.x, 0, from.z + push.z * 4 - player.z); if (!around) d.z = Mathf.Max(d.z, Mathf.Abs(d.x) * .35f);
-            float far = d.magnitude + .01f, want = Mathf.Max(6, 5 + 42 * Mathf.Pow(Mathf.Clamp01(far / 85), 1.15f) + Random.Range(-4f, 4f)); var p = player + d / far * want;
+            float far = d.magnitude + .01f, want = Mathf.Max(6, 5 + 42 * Mathf.Pow(Mathf.Clamp01(far / 85), 1.15f) + Random.Range(-4f, 4f) * (1 - home)); var p = Vector3.Lerp(player + d / far * want, HomePlot + new Vector3(Random.Range(-3.5f, 3.5f), 0, Random.Range(-2.5f, 3.5f)), home * .55f);
             if (!around) { float side = place == 1 ? 12.6f : 11 + Mathf.Max(0, p.z) * .45f; p.x = side * (float)System.Math.Tanh(p.x / side); }
             int cx = Mathf.Clamp(Mathf.FloorToInt(p.x / Plot) + Side / 2, 0, Side - 1), cy = Mathf.Clamp(Mathf.FloorToInt(p.z / Plot) + Side / 2, 0, Side - 1);
             for (int k = 0; k < spiral.Length; k++)

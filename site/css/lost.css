@@ -1,0 +1,10 @@
+/* The page for pages that are not there. */
+.lost { background: #8fbcc2; }
+.lost main { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.lost section { width: min(720px, 100%); text-align: center; display: grid; justify-items: center; gap: 1.1em; padding: clamp(36px, 7vw, 80px) 24px 0 !important; border: 3px solid var(--ink); rotate: -1deg; box-shadow: 0 18px 30px #1c235040; }
+.lost section::before, .lost section::after { content: none !important; }
+.lost h1 { font: 400 clamp(2.6rem, 9vw, 5rem)/.95 var(--cut); color: var(--yolk); paint-order: stroke fill; -webkit-text-stroke: .13em var(--ink); text-shadow: 0 .075em 0 var(--ink); text-wrap: balance; }
+.gone { position: fixed; z-index: 1; right: 3vw; top: 4vh; width: clamp(96px, 17vw, 260px); rotate: 14deg; animation: off 7s ease-in-out infinite alternate; }
+.looking { width: 190px; margin-top: 8px; }
+@keyframes off { to { translate: -1vw 4vh; rotate: -8deg; } }
+@media (max-height: 500px) { .lost section { gap: .5em; padding-top: 26px !important; } .looking { width: 110px; } .gone { right: 6px; top: 8px; width: 96px; } }

@@ -39,6 +39,7 @@ namespace BumbershooterEditor
             f.atlasPopulationMode = AtlasPopulationMode.Static; f.name = name; f.atlasTextures[0].name = name + " Atlas"; f.material.name = name;
             AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(f, path);
             AssetDatabase.AddObjectToAsset(f.atlasTextures[0], f); AssetDatabase.AddObjectToAsset(f.material, f);
+            var s = new SerializedObject(f); s.FindProperty("m_SourceFontFilePath").stringValue = ""; s.ApplyModifiedPropertiesWithoutUndo();          // a path on this computer is nobody's business
             return f;
         }
 

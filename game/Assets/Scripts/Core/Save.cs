@@ -7,9 +7,10 @@ namespace Bumbershooter
     /// <summary>One JSON save. A file on desktop and phones, PlayerPrefs (IndexedDB) on the web. Keeps one backup.</summary>
     public static class Save
     {
-        const string Key = "bumbershooter.save";
         public static bool Sandbox;                                  // pilot and capture runs never touch the real save
-        static string Path => System.IO.Path.Combine(Application.persistentDataPath, "save.json");
+        public static string Folder => Dev.Args.Has("soak") ? Dev.Args.Get("soak") : null;      // the soak test keeps its own somewhere else
+        static string Key => Folder == null ? "bumbershooter.save" : "bumbershooter.soak";
+        public static string Path => System.IO.Path.Combine(Folder ?? Application.persistentDataPath, "save.json");
 
         public static bool Exists => !Sandbox && (Application.platform == RuntimePlatform.WebGLPlayer ? PlayerPrefs.HasKey(Key) : File.Exists(Path));
 
@@ -17,20 +18,16 @@ namespace Bumbershooter
         {
             if (Sandbox) return null;
             if (Application.platform == RuntimePlatform.WebGLPlayer) return Parse(PlayerPrefs.GetString(Key, "")) ?? Parse(PlayerPrefs.GetString(Key + ".bak", ""));
-            try { return (File.Exists(Path) ? Parse(File.ReadAllText(Path)) : null) ?? (File.Exists(Path + ".bak") ? Parse(File.ReadAllText(Path + ".bak")) : null); }
-            catch (Exception e) { Debug.LogWarning("[Save] " + e.Message); return null; }
+            return From(Path) ?? From(Path + ".bak");
         }
+        static Profile From(string at) { try { return File.Exists(at) ? Parse(File.ReadAllText(at)) : null; } catch (Exception e) { Debug.LogWarning("[Save] " + e.Message); return null; } }
 
         public static Profile Parse(string json)
         {
             if (string.IsNullOrEmpty(json)) return null;
             try
             {
-                var p = JsonUtility.FromJson<Profile>(json);
-                if (p == null || p.frogs.Count == 0 || p.place < 0 || p.place >= Economy.Places.Length) return null;
-                Array.Resize(ref p.inStand, 12); Array.Resize(ref p.ever, 12); Array.Resize(ref p.vanes, 12); Array.Resize(ref p.met, 12);
-                p.kinds = Mathf.Clamp(p.kinds, 1, 12);
-                return p;
+                var p = JsonUtility.FromJson<Profile>(json); return p != null && p.Mend() ? p : null;
             }
             catch (Exception e) { Debug.LogWarning("[Save] " + e.Message); return null; }
         }

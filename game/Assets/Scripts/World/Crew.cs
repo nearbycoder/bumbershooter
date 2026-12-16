@@ -40,7 +40,7 @@ namespace Bumbershooter
             m.Head = Models.Find(m.Figure, "head"); m.Arms = Models.Find(m.Figure, "arms"); m.Bell = Models.Find(m.Figure, "launcher");
             if (m.Head) m.HeadRest = Quaternion.Inverse(m.Figure.rotation) * m.Head.rotation; if (m.Arms) m.ArmsRest = Quaternion.Inverse(m.Figure.rotation) * m.Arms.rotation;
             if (i == 1) { var card = GameObject.CreatePrimitive(PrimitiveType.Cube); Object.Destroy(card.GetComponent<Collider>()); card.GetComponent<Renderer>().sharedMaterial = Models.Toon; m.Card = card.transform; m.Card.SetParent(m.Figure, false); m.Card.gameObject.SetActive(false); }
-            mates.Add(m);
+            Troupe.Take(m.Perch); Troupe.Take(m.Figure); mates.Add(m);
         }
         public Transform Body(int i) => i >= 0 && i < mates.Count ? mates[i].Root : null;
         /// <summary>Everybody jumps about for a moment.</summary>
@@ -75,7 +75,7 @@ namespace Bumbershooter
             for (int n = 0; m.Due <= 0 && n < 4; n++)
             {
                 var from = Muzzle(m); float radius = (float)Economy.Burst(save.burst); var at = m.At; if (Random.value < .2f) at += Random.onUnitSphere * (radius * 1.6f);       // only human
-                var dir = (at - from).normalized; int boots = Economy.Boots(save.boots); g.Boots.Fire(from, dir, radius, boots, false);
+                var dir = (at - from).normalized; int boots = g.Sky.BootsOut(save.boots); g.Boots.Fire(from, dir, radius, boots, false);
                 Fx.Muzzle(from, dir, 1.15f + boots * .05f); Sfx.At("fire_mate", from, .8f, Random.Range(.9f, 1.1f) * (1.12f - i * .06f)); m.Kick.V += 11; m.Hop.V -= 1.1f;
                 double crank = Economy.Crank(save.crank); m.Due += 1 / rate; if (--m.Left <= 0) { m.Left = Economy.Barrels; if (!double.IsInfinity(crank)) { m.Due += (float)(Economy.CrankSeconds / crank); if (crank < 4) Sfx.At("crank", from, .3f, 1.2f); } }
                 m.Seen = g.Sky.Crowd(Random.value, out m.At, out m.Vel); if (!m.Seen) break;

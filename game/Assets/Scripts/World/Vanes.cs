@@ -22,7 +22,7 @@ namespace Bumbershooter
         void Add(float risen)
         {
             int k = list.Count; var at = Layout.VaneSpot(k); var v = new Vane { At = at, Root = Models.Spawn("vane", null, at, Yaw(k)), Rise = risen }; v.Arrow = new Joint(v.Root, "arrow"); v.Angle = k * 47;
-            var tint = BrollyLook.Tint(k); Models.Tint(v.Root, tint, tint, tint); list.Add(v);
+            var tint = BrollyLook.Tint(k); Models.Tint(v.Root, tint, tint, tint); Herd.Take(v.Root, wades: true); list.Add(v);
             if (risen < 1) { Fx.Splash(at, 2); G.Place.Ripple(at, 1); Cheer(v, k); }
         }
 
@@ -31,7 +31,7 @@ namespace Bumbershooter
         public void Tick(float dt)
         {
             while (list.Count < G.P.kinds) Add(0);
-            float gust = .7f + G.Place.Gust * .6f;
+            float gust = (.7f + G.Place.Gust * .6f) * (float)Economy.Puff(G.P.puff);
             for (int i = 0; i < list.Count; i++)
             {
                 var v = list[i]; v.Rise = Mathf.MoveTowards(v.Rise, 1, dt * 1.4f); v.Boost = Mathf.Max(0, v.Boost - dt * .9f); v.Hop.Step(0, 120, 7, dt); v.Lean.Step(0, 70, 5, dt);

@@ -1,4 +1,4 @@
-// The flood: a true mirror (Water.cs) broken into gouache dabs, rain rings, impact rings, gusts crossing, foam, mud showing through at your feet.
+// The flood: a true mirror (Water.cs), or on weak machines a still panorama of the place, broken into gouache dabs, rain rings, impact rings, gusts crossing, foam, mud showing through at your feet.
 Shader "Bumber/Water"
 {
     Properties { _Ripples ("Ripples", 2D) = "grey" {} _Rings ("Rain rings", 2D) = "black" {} _Bank ("Cloud panorama", 2D) = "black" {} }
@@ -20,6 +20,7 @@ Shader "Bumber/Water"
             TEXTURE2D(_Ripples); SAMPLER(sampler_Ripples); TEXTURE2D(_Rings); SAMPLER(sampler_Rings); TEXTURE2D(_Bank); SAMPLER(sampler_Bank);
             TEXTURE2D(_MirrorTex); SAMPLER(sampler_MirrorTex); TEXTURE2D(_RippleMap); SAMPLER(sampler_RippleMap);
             float4 _RippleArea;      // x, z of the corner, 1 / size
+            float4 _MirrorX, _MirrorY, _MirrorW;      // the mirror camera of the frame that filmed it, so a picture that is one frame old still lies where it belongs
             CBUFFER_START(UnityPerMaterial)
                 half4 _Deep, _Shallow, _Foam;
                 half4 _CloudBody, _CloudLit;
@@ -36,9 +37,18 @@ Shader "Bumber/Water"
                 return half3(dir * (k * sin(clamp((ph - 1 + r.x) * 9.0, 0, 3) * 3.14159)), smoothstep(0.88h, 0.97h, r.x) * saturate(1 - ph * 7.0));
             }
             half3 SkyAt (float3 d)
-            {   // no mirror: the sky's base plus the painted bank, still worth looking at
+            {   // above the panorama: the sky's base plus the painted bank
                 half3 c = BSky(d); float up = asin(saturate(d.y)) / 1.178; half4 t = SAMPLE_TEXTURE2D_LOD(_Bank, sampler_Bank, float2(atan2(d.x, d.z) / 6.2831853 + 0.5 + _Look2.w, up), 1.5);
                 return lerp(c, lerp(lerp(_CloudBody.rgb, _CloudLit.rgb, t.g * t.g), c, t.a * 0.7h), t.r * 0.85h * (1 - smoothstep(0.8, 0.98, up)));
+            }
+
+            // Water.Film: four looks from the middle of the pond, side by side, from the horizon to 45 degrees up. Read as if everything stood 45 m away.
+            half3 Still (float3 p, float3 r)
+            {
+                float2 q = p.xz - float2(0, 4); q *= min(1, 30 / max(length(q), 1e-3)); float a = dot(r.xz, r.xz) + 1e-4, b = dot(q, r.xz); float t = (sqrt(max(0, b * b - a * (dot(q, q) - 2025))) - b) / a;
+                float3 d = float3(q.x + r.x * t, r.y * t, q.y + r.z * t); bool side = abs(d.x) > abs(d.z); float far = side ? abs(d.x) : abs(d.z), face = side ? (d.x > 0 ? 1 : 3) : (d.z > 0 ? 0 : 2), across = side ? (d.x > 0 ? -d.z : d.z) : (d.z > 0 ? d.x : -d.x), up = d.y / far;
+                half3 c = SAMPLE_TEXTURE2D_LOD(_MirrorTex, sampler_MirrorTex, float2((clamp(across / far, -0.992, 0.992) * 0.5 + 0.5 + face) * 0.25, saturate((up + 0.02) / 1.02)), 0).rgb;
+                UNITY_BRANCH if (up > 0.7) c = lerp(c, SkyAt(normalize(r)), smoothstep(0.7, 0.98, up)); return c;
             }
 
             half4 frag (V i) : SV_Target
@@ -70,11 +80,11 @@ Shader "Bumber/Water"
                 float2 suv = i.sp.xy / i.sp.w; float focal = abs(UNITY_MATRIX_P._m11); half3 r = reflect(-v, n); r.y = abs(r.y) + 0.004; half3 refl;
                 UNITY_BRANCH if (_Look.x > 0.5h)
                 {   // tilt moves the picture up and down a lot, sideways only as much as you look down on it: that is why reflections hang in stripes
-                    float2 off = float2(tiltS * sinG * focal * _ScreenParams.y / _ScreenParams.x, tiltA * focal) * 1.15, uv = float2(1 - suv.x, suv.y);
+                    float3 m = float3(-v.x, v.y, -v.z); float2 off = float2(tiltS * sinG * focal * _ScreenParams.y / _ScreenParams.x, tiltA * focal) * 1.15, uv = float2(dot(_MirrorX.xyz, m), dot(_MirrorY.xyz, m)) / dot(_MirrorW.xyz, m) * 0.5 + 0.5;
                     half4 m0 = SAMPLE_TEXTURE2D(_MirrorTex, sampler_MirrorTex, uv + off), m1 = SAMPLE_TEXTURE2D(_MirrorTex, sampler_MirrorTex, uv + off * 1.9 + float2(0, 0.006));
                     refl = lerp(m0.rgb, m1.rgb, 0.42h);
                 }
-                else refl = SkyAt(normalize(r));
+                else refl = Still(i.ws, r);
 
                 // colour of the water itself: deep away from you, mud and weed at your feet
                 half f = 1 - saturate(dot(v, n)); f = lerp(_Look2.x, 0.97h, f * f * (0.55h + 0.45h * f)); f *= 1 - gust * 0.10h * mid;

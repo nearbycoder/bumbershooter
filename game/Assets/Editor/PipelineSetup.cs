@@ -24,13 +24,13 @@ namespace BumbershooterEditor
                 renderer.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>("Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
                 AssetDatabase.CreateAsset(renderer, RendererPath); ResourceReloader.ReloadAllNullIn(renderer, UniversalRenderPipelineAsset.packagePath);
             }
-            renderer.renderingMode = RenderingMode.Forward; renderer.copyDepthMode = CopyDepthMode.AfterOpaques; renderer.depthPrimingMode = DepthPrimingMode.Disabled;
+            renderer.renderingMode = RenderingMode.Forward; renderer.copyDepthMode = CopyDepthMode.AfterOpaques; renderer.depthPrimingMode = DepthPrimingMode.Disabled; renderer.prepassLayerMask = 1 << 8 | 1 << 9;      // Water.Wades, Water.Yours
             EditorUtility.SetDirty(renderer);
 
             var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(AssetPath);
             if (!asset) { asset = UniversalRenderPipelineAsset.Create(renderer); AssetDatabase.CreateAsset(asset, AssetPath); }
-            asset.supportsCameraDepthTexture = true; asset.supportsCameraOpaqueTexture = false; asset.supportsHDR = true; asset.msaaSampleCount = 4; asset.renderScale = 1;
-            asset.shadowDistance = 48; asset.shadowCascadeCount = 1; asset.mainLightShadowmapResolution = 2048; asset.shadowDepthBias = 1.2f; asset.shadowNormalBias = .6f;
+            asset.supportsCameraDepthTexture = true; asset.supportsCameraOpaqueTexture = false; asset.supportsHDR = true; asset.msaaSampleCount = 4; asset.renderScale = 1; asset.upscalingFilter = UpscalingFilterSelection.Linear;
+            asset.mainLightShadowmapResolution = 2048; asset.shadowDepthBias = 1.2f; asset.shadowNormalBias = .6f;
             asset.useSRPBatcher = true; asset.useAdaptivePerformance = false; asset.colorGradingMode = ColorGradingMode.LowDynamicRange; asset.colorGradingLutSize = 32;
             var so = new SerializedObject(asset);
             void Int(string name, int v) { var p = so.FindProperty(name); if (p == null) { Debug.LogWarning("[PipelineSetup] no " + name); return; } if (p.propertyType == SerializedPropertyType.Boolean) p.boolValue = v != 0; else p.intValue = v; }
@@ -60,6 +60,7 @@ namespace BumbershooterEditor
             var grade = Get<ColorAdjustments>(); grade.contrast.Override(4); grade.saturation.Override(6); grade.colorFilter.Override(Color.white);
             var split = Get<SplitToning>(); split.shadows.Override(Color.grey); split.highlights.Override(Color.grey); split.balance.Override(0);
             var vignette = Get<Vignette>(); vignette.color.Override(new Color(.1f, .1f, .22f)); vignette.intensity.Override(.2f); vignette.smoothness.Override(.55f);
+            var shadows = Get<ShadowsVolumeOverride>(); shadows.maxShadowDistance.Override(45); shadows.cascadeCount.Override(1);             // BShadow in Bumber.hlsl has faded them out by then
             EditorUtility.SetDirty(profile);
         }
     }
@@ -67,6 +68,7 @@ namespace BumbershooterEditor
     /// <summary>Import rules for the painted world textures (art/world_paint.py). Data, not colour: no sRGB.</summary>
     public sealed class PaintImport : AssetPostprocessor
     {
+        public override uint GetVersion() => 3;
         void OnPreprocessTexture()
         {
             if (!assetPath.Contains("/Resources/Paint/")) return;
@@ -77,7 +79,7 @@ namespace BumbershooterEditor
             foreach (var platform in new[] { "Android", "iPhone", "WebGL" })
             {
                 var s = t.GetPlatformTextureSettings(platform); s.overridden = true; s.maxTextureSize = sky ? 2048 : 512; s.textureCompression = t.textureCompression;
-                s.format = exact ? TextureImporterFormat.RGBA32 : TextureImporterFormat.Automatic; t.SetPlatformTextureSettings(s);
+                s.format = exact ? TextureImporterFormat.RGBA32 : TextureImporterFormat.Automatic; if (sky && platform == "WebGL") { s.textureCompression = TextureImporterCompression.Compressed; s.crunchedCompression = true; s.compressionQuality = 100; } t.SetPlatformTextureSettings(s);
             }
         }
     }

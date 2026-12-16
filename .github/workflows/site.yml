@@ -4,14 +4,23 @@ on:
   push:
     branches: [main]
     paths: ['site/**', '.github/workflows/site.yml']
+  release: { types: [published] }
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
-concurrency: pages
 jobs:
+  follow:                                   # a release sits on a tag, and Pages only takes orders from main
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions: { actions: write }
+    steps:
+      - run: gh workflow run site.yml --ref main -R "$GITHUB_REPOSITORY"
+        env: { GH_TOKEN: '${{ github.token }}' }
   publish:
+    if: github.event_name != 'release'
+    concurrency: pages
     runs-on: ubuntu-latest
     environment:
       name: github-pages

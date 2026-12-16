@@ -24,8 +24,8 @@ namespace Bumbershooter
     }
 
     /// <summary>
-    /// All throwaway effects: one pool of painted quads (atlas from art/fx_atlas.py), drawn back to front in a handful of instanced
-    /// calls, plus coat buttons and popups. No GameObjects, no allocation. Shapes wear away like dry paint instead of fading out.
+    /// All throwaway effects: one pool of painted quads (atlas from art/fx_atlas.py), drawn back to front in one
+    /// call, plus coat buttons and popups. No GameObjects, no allocation. Shapes wear away like dry paint instead of fading out.
     /// </summary>
     public static class Fx
     {
@@ -46,20 +46,21 @@ namespace Bumbershooter
         static readonly Coin[] coins = new Coin[MaxCoins]; static int coinCount;
         static readonly Pop[] pops = new Pop[MaxPops];
         static readonly int[] bucketOf = new int[Max], order = new int[Max], starts = new int[Buckets + 1];
-        static Batch quads; static readonly Batch[] coinBatches = new Batch[4];
+        static Quads quads; static readonly Batch[] coinBatches = new Batch[4];
         static float trauma, stop; static bool stopping; static Vector3 camPos, camRight, camUp, camFwd;
 
-        const float Wet = -1.5f;                                             // Ink of everything that is water: it takes the sky's colours
-        static Vector4 foam = new Vector4(.55f, .74f, .80f, 1), steam = new Vector4(.9f, .88f, .84f, 1);
-        static readonly Color32[] CoinColors = { new Color32(242, 178, 51, 255), new Color32(242, 107, 91, 255), new Color32(46, 140, 140, 255), new Color32(47, 62, 110, 255), new Color32(255, 243, 220, 255), new Color32(217, 168, 108, 255) };
+        const float Vapour = -1, Wet = -1.5f;                                             // Ink of everything that is steam (soft all through, half sky) or water (takes the sky's colours)
+        static readonly Vector4 Ink = new Vector4(.02f, .028f, .085f, 1);
+        static Vector4 foam = new Vector4(.55f, .74f, .80f, 1), steam = new Vector4(.9f, .88f, .84f, .5f);
+        static readonly Color32[] CoinColors = { new Color32(255, 190, 46, 255), new Color32(255, 205, 80, 255), new Color32(255, 176, 38, 255), new Color32(246, 104, 84, 255), new Color32(52, 178, 172, 255), new Color32(255, 243, 220, 255), new Color32(255, 196, 60, 255) };
 
         public static void Init()
         {
             count = coinCount = 0; trauma = stop = 0; stopping = false; System.Array.Clear(pops, 0, MaxPops);
-            var mat = new Material(Shader.Find("Bumber/Fx")) { name = "Fx", enableInstancing = true, mainTexture = Resources.Load<Texture2D>("Fx/atlas") };
-            var quad = new Mesh { name = "quad", vertices = new[] { new Vector3(-.5f, -.5f), new Vector3(.5f, -.5f), new Vector3(-.5f, .5f), new Vector3(.5f, .5f) }, uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) }, triangles = new[] { 0, 2, 1, 1, 2, 3 } };
-            quads = new Batch(quad, mat, "_Tint", "_Ext");
-            for (int i = 0; i < 4; i++) coinBatches[i] = new Batch(Models.MeshOf("button_" + i), Models.Toon, "_KeyA", "_KeyB");
+            var mat = new Material(Shader.Find("Bumber/Fx")) { name = "Fx", mainTexture = Resources.Load<Texture2D>("Fx/atlas") };
+            quads = new Quads(mat, Max + 400);
+            var shine = new Material(Models.Toon) { name = "Buttons", enableInstancing = true }; shine.SetFloat("_Glow", .5f);                     // money never sits in its own shadow
+            for (int i = 0; i < 4; i++) coinBatches[i] = new Batch(Models.MeshOf("button_" + i), shine, "_KeyA", "_KeyB");
         }
 
         // ---------------------------------------------------------------- the painted effects
@@ -89,9 +90,10 @@ namespace Bumbershooter
         /// <summary>A canopy snapping shut: white-hot star, dabs of shaken rain, and a ring of torn cloth in its colour.</summary>
         public static void Snap(Vector3 pos, Color color, float size = 1)
         {
-            float s = size * Far(pos); var c = Lin(color); var hot = Vector4.Lerp(c, Vector4.one, .45f); hot.w = 1; bool busy = count > Max * .6f;
-            Add(Shape.Star, Pose.Face, pos, default, hot, 1.9f * s, 1.5f, .13f, rot: R360).Glow = 1;
-            Add(Shape.Rays, Pose.Face, pos, default, hot, 1.7f * s, 2.2f, .24f, rot: R360).Glow = .8f;
+            float s = size * Far(pos); var c = Lin(color); var hot = Vector4.Lerp(c, Vector4.one, .3f); hot.w = 1; bool busy = count > Max * .6f; float turn = R360;
+            if (!busy) Add(Shape.Star, Pose.Face, pos, default, Ink, 2.15f * s, 1.5f, .14f, rot: turn).Glow = 1;                    // drawn round in ink, so it reads against any sky
+            Add(Shape.Star, Pose.Face, pos, default, hot, 1.9f * s, 1.5f, .13f, rot: turn).Glow = 1;
+            Add(Shape.Rays, Pose.Face, pos, default, hot, 1.7f * s, 2.4f, .28f, rot: R360).Glow = .8f;
             for (int i = busy ? 3 : 7; i > 0; i--)
             {
                 var d = (camRight * Mathf.Cos(i * .9f + s) + camUp * Mathf.Sin(i * .9f + s) + Random.insideUnitSphere * .45f) * Rnd(5, 8.5f) * Mathf.Sqrt(s);
@@ -100,24 +102,31 @@ namespace Bumbershooter
             for (int i = busy ? 1 : 4; i > 0; i--) Add(Shape.Drop, Pose.Fly, pos, Random.onUnitSphere * Rnd(3, 6) * Mathf.Sqrt(s), foam, Rnd(.1f, .17f) * s, .6f, .8f, fall: 12, ink: Wet);
         }
 
+        /// <summary>Only the torn cloth of it: for brollies that burst by the dozen.</summary>
+        public static void Shreds(Vector3 pos, Color color, float size = 1)
+        {
+            float s = size * Far(pos); var c = Lin(color);
+            for (int i = 0; i < 3; i++) { var d = Random.onUnitSphere * (Rnd(3, 6) * Mathf.Sqrt(s)); ref var b = ref Add(i == 0 ? Shape.Scrap : Shape.Rag, Pose.Tumble, pos, d + Vector3.up * 2, c, Rnd(.26f, .44f) * s, .85f, Rnd(.7f, 1.1f), rot: R360, spin: Rnd(300, 800), drag: 3, fall: 6); b.Axis = Random.onUnitSphere; }
+        }
+
         /// <summary>A boot meeting cloth, before the snap: a small fat star.</summary>
         public static void Smack(Vector3 pos, float size = 1) { Add(Shape.Star, Pose.Face, pos, default, new Vector4(1, .93f, .75f, 1), .9f * size * Far(pos), 1.7f, .1f, rot: R360).Glow = 1; }
 
         public static void Puff(Vector3 pos, Vector3 vel, Color color, float size = 1, int count = 6)
         {
             var c = Lin(color);
-            for (int i = 0; i < count; i++) Add(i % 2 == 0 ? Shape.PuffA : Shape.PuffB, Pose.Face, pos + Random.insideUnitSphere * (.12f * size), vel * Rnd(.6f, 1.2f) + Random.insideUnitSphere * (.7f * size), c, Rnd(.22f, .36f) * size, 2.4f, Rnd(.45f, .8f), rot: R360, spin: Rnd(-70, 70), drag: 3, fall: -.6f).Ink = -.6f;
+            c.w *= .62f; for (int i = 0; i < count; i++) Add(i % 2 == 0 ? Shape.PuffA : Shape.PuffB, Pose.Face, pos + Random.insideUnitSphere * (.12f * size), vel * Rnd(.6f, 1.2f) + Random.insideUnitSphere * (.7f * size), c, Rnd(.2f, .32f) * size, 2.3f, Rnd(.3f, .55f), rot: R360, spin: Rnd(-70, 70), drag: 3, fall: -.6f).Ink = Vapour;
         }
 
         /// <summary>Steam ring, spray and a bright smack out of a brass bell. Size 1 is two boots.</summary>
         public static void Muzzle(Vector3 pos, Vector3 dir, float size = 1)
         {
-            var side = Vector3.Cross(dir, Vector3.up).normalized; var up = Vector3.Cross(side, dir); int n = 10 + (int)(3 * Mathf.Min(size, 3));
-            ref var star = ref Add(Shape.Star, Pose.Face, pos + dir * .05f, dir * 2, new Vector4(1, .62f, .12f, 1), .8f * Mathf.Min(size, Player.Calm ? .45f : .9f), 1.25f, .06f, rot: R360); star.Glow = 1;
+            var side = Vector3.Cross(dir, Vector3.up).normalized; var up = Vector3.Cross(side, dir); int n = 6 + (int)(2 * Mathf.Min(size, 2));
+            ref var star = ref Add(Shape.Star, Pose.Face, pos + dir * .05f, dir * 2, new Vector4(1, .62f, .12f, 1), .3f * Mathf.Min(size, Player.Calm ? .5f : 1), 1.25f, .05f, rot: R360); star.Glow = 1;
             for (int i = 0; i < n; i++)
             {
                 float a = (i + Random.value * .4f) / n * 6.283f; var o = side * Mathf.Cos(a) + up * Mathf.Sin(a);
-                ref var puff = ref Add(i % 2 == 0 ? Shape.PuffA : Shape.PuffB, Pose.Face, pos + o * (.16f * size), o * Rnd(2.6f, 3.6f) * size + dir * Rnd(.6f, 1.6f), steam, Rnd(.06f, .115f) * size, 2.1f, Rnd(.17f, .3f), rot: R360, spin: Rnd(-200, 200), drag: 8, fall: -.8f); puff.Ink = -.8f;
+                Add(i % 2 == 0 ? Shape.PuffA : Shape.PuffB, Pose.Face, pos + o * (.13f * size), o * Rnd(1.6f, 2.6f) * size + dir * Rnd(.2f, .8f), steam, Rnd(.07f, .12f) * Mathf.Min(size, 1.2f), 2.2f, Rnd(.12f, .22f), rot: R360, spin: Rnd(-200, 200), drag: 8, fall: -.8f, ink: Vapour);
                 if (i % 2 == 0) Add(Shape.Drop, Pose.Fly, pos, dir * Rnd(6, 13) + o * Rnd(.8f, 3.2f) * size, foam, Rnd(.02f, .045f) * size, .5f, Rnd(.2f, .36f), drag: 2, fall: 9, ink: Wet);
             }
         }
@@ -179,10 +188,11 @@ namespace Bumbershooter
             for (int i = 0; i < coinCount; i++)
             {
                 ref var c = ref coins[i]; if (c.Age < 0) continue;
-                float k = Mathf.Clamp01((c.Age - c.Leave) / .42f), s = Mathf.Lerp(2.1f, .42f, k * k) * Mathf.Min(1, .3f + c.Age * 8);
-                coinBatches[c.Kind].Add(Matrix4x4.TRS(c.Pos, Quaternion.AngleAxis(c.Turn, c.Axis), new Vector3(s, s, s)), c.A, c.B);
+                float k = Mathf.Clamp01((c.Age - c.Leave) / .42f), s = Mathf.Lerp(2.7f, .42f, k * k) * Mathf.Min(1, .3f + c.Age * 8); var rot = Quaternion.AngleAxis(c.Turn, c.Axis);
+                coinBatches[c.Kind].Add(Matrix4x4.TRS(c.Pos, rot, new Vector3(s, s, s)), c.A, c.B);
+                float wink = Mathf.Abs(Vector3.Dot(rot * Vector3.forward, camFwd)); if (wink > .93f && i % 3 == 0) { float g = (wink - .93f) * 3.4f * s; quads.Add(Basis(c.Pos - camFwd * .05f, camRight * g, camUp * g), new Vector4(1, .95f, .75f, 1), new Vector4((int)Shape.Star, 0, 0, 1)); }
             }
-            for (int i = 0; i < 4; i++) coinBatches[i].Flush();
+            for (int i = 0; i < 4; i++) coinBatches[i].Flush(); quads.Flush();
         }
 
         // ---------------------------------------------------------------- popups
@@ -226,7 +236,7 @@ namespace Bumbershooter
         public static Vector3 ShakeOffset => new Vector3(Jitter(1), Jitter(2), 0) * .09f;
         public static float ShakeRoll => Jitter(3) * 3.2f;
 
-        /// <summary>Holds the world for a blink. Counts in real time and always lets go; never touches a slow motion somebody else started.</summary>
+        /// <summary>Holds the world for a blink. Counts in wristwatch time and always lets go; never touches a slow motion somebody else started.</summary>
         public static void HitStop(float seconds)
         {
             if (Player.Calm || !stopping && Clock.Slow < .999f) return;
@@ -237,8 +247,8 @@ namespace Bumbershooter
         // ---------------------------------------------------------------- simulation
         public static void Tick(float dt)
         {
-            if (stopping && (stop -= Clock.Raw) <= 0) { stopping = false; if (Mathf.Approximately(Clock.Slow, Held)) Clock.Slow = 1; }
-            trauma = Mathf.Max(0, trauma - Clock.Raw * 1.9f);
+            if (stopping && (stop -= Clock.Beat) <= 0) { stopping = false; if (Mathf.Approximately(Clock.Slow, Held)) Clock.Slow = 1; }
+            trauma = Mathf.Max(0, trauma - Clock.Beat * 1.9f);
             for (int i = count - 1; i >= 0; i--)
             {
                 ref var b = ref bits[i]; b.Age += dt; if (b.Age < 0) continue;

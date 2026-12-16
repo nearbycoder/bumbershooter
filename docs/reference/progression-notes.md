@@ -19,3 +19,9 @@ fire rate +0.5/s at ×1.8; carry +1 at ×1.6. New helpers about ×3–4 each. Pl
 
 What we improve: the last stretch there is a long idle coast. Ours keeps rising (the Eye multiplies the wind) and ends
 on the millionth exactly. Selling is one key in the world, not only in a menu. Landed things stay readable.
+
+## Beside ours
+
+Pilot at .6, same clock: second frog 2:00, second kind 3:32, first friend 5:18, third kind about 7:30, place 2 at 12:03 (3.5 k), place 3 at 20:46 (11 k), place 4 at
+31:51 (55 k), 178 k at 40:15, half a million at 45:30, the millionth called down at 48:54. The rebuild in a new place takes two to three minutes as in the reference; where the reference coasts
+at 300 a second from 43:30 on, ours goes from 600 to 4,000 a second in the same stretch.

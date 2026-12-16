@@ -9,6 +9,7 @@ PROJECT="${BS_PROJECT:-$ROOT/game}"
 UNITY="${UNITY:-$HOME/Unity/Hub/Editor/7000.0.0b1/Editor/Unity}"
 # Arch ships libxml2.so.16; Unity wants .so.2
 [ -d "$HOME/.local/share/ptt-unity-libs" ] && export LD_LIBRARY_PATH="$HOME/.local/share/ptt-unity-libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$ROOT/tools/shims:$PATH"
 mkdir -p "$ROOT/logs"
 cmd="${1:-compile}"; shift || true
 target=()

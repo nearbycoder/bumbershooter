@@ -37,30 +37,37 @@ namespace Bumbershooter
         sealed class Deck
         {
             public readonly Piece P; public float Fade, FadeTo = 1, FadeRate = 1, Hold; public bool Dead;
-            readonly AudioSource[] src; readonly ResourceRequest[] load; readonly float[] gain = new float[4], want = new float[4];
-            double start = -1; int pass = -1, bar = -1;
+            readonly AudioSource[] src; readonly Tape[] load; readonly float[] gain = new float[4], want = new float[4];
+            double start = -1; int pass = -1, bar = -1, lost;
 
             public Deck(Piece p, float delay)
             {
-                P = p; Hold = delay; src = new AudioSource[p.Stems * 2]; load = new ResourceRequest[p.Stems];
-                for (int i = 0; i < p.Stems; i++) { load[i] = Resources.LoadAsync<AudioClip>("Audio/Music/" + (p.Stems > 1 ? p.Name + "_" + (i + 1) : p.Name)); src[i * 2] = Loop.Voice(root, p.Name + i, null); src[i * 2 + 1] = Loop.Voice(root, p.Name + i, null); }
+                P = p; Hold = delay; src = new AudioSource[p.Stems * 2]; load = new Tape[p.Stems];
+                for (int i = 0; i < p.Stems; i++) { load[i] = new Tape(p.Stems > 1 ? p.Name + "_" + (i + 1) : p.Name); src[i * 2] = Loop.Voice(root, p.Name + i, null); src[i * 2 + 1] = Loop.Voice(root, p.Name + i, null); }
             }
 
             public bool Playing => start >= 0;
-            public float Time => Playing ? (float)((Halted ? haltAt : Now) - start) : -1;
-            public bool Halted; double haltAt;
+            public float Time => Playing ? (float)((Halted ? haltAt : napAt >= 0 ? napAt : Now) - start) : -1;
+            public bool Halted; double haltAt, napAt = -1;
             /// <summary>The pause menu in the middle of the ending: the band waits with the pictures.</summary>
             public void Halt(bool on)
             {
-                if (!Playing || on == Halted) return; Halted = on; if (on) haltAt = Now; else start += Now - haltAt;
+                if (!Playing || on == Halted) return; Wake(); Halted = on; if (on) haltAt = Now; else start += Now - haltAt;
                 foreach (var s in src) if (on) s.Pause(); else s.UnPause();
             }
+            /// <summary>The browser tab slept in the middle of the ending: the song stands still where you left it until the audio clock has caught up, and goes on from there.</summary>
+            public void Nap(double at) { if (!Playing || Halted || Dead || napAt >= 0) return; napAt = at; foreach (var s in src) s.Stop(); }
+            public void Wake() { if (napAt < 0) return; start += Now - napAt; napAt = -1; if (!Dead) Queue(pass, start); }
 
             bool Ready()
             {
                 for (int i = 0; i < load.Length; i++)
                 {
-                    if (!load[i].isDone) return false; var c = load[i].asset as AudioClip; if (!c) { Dead = true; return false; }
+                    if (!load[i].Done) return false; var c = load[i].Clip;
+                    if (!c)
+                    {   // lost on the way: ask for that one again, a little later each time. The ending does not wait, it goes on without a band
+                        if (P.Loop > 0 && lost++ < 20) { load[i] = new Tape(P.Stems > 1 ? P.Name + "_" + (i + 1) : P.Name); Hold = Mathf.Min(3 * lost, 20); } else Dead = true; return false;
+                    }
                     if (c.loadState != AudioDataLoadState.Loaded) return false; src[i * 2].clip = src[i * 2 + 1].clip = c;
                 }
                 return true;
@@ -98,7 +105,7 @@ namespace Bumbershooter
             void Queue(int n, double at)
             {
                 pass = n; double late = Now - at;
-                for (int i = 0; i < P.Stems; i++) { var s = src[i * 2 + (n & 1)]; s.Stop(); if (late > 0) { s.time = (float)late; s.Play(); } else { s.time = 0; s.PlayScheduled(AudioSettings.dspTime - late); } }
+                for (int i = 0; i < P.Stems; i++) { var s = src[i * 2 + (n & 1)]; s.Stop(); if (s.clip && late >= s.clip.length) continue; if (late > 0) { s.time = (float)late; s.Play(); } else { s.time = 0; s.PlayScheduled(AudioSettings.dspTime - late); } }
             }
 
             /// <summary>On every bar line: who plays next. Layers come and go by the size of the sky, and take turns resting so the tune stays welcome.
@@ -116,19 +123,22 @@ namespace Bumbershooter
             void Free()
             {
                 Dead = true; foreach (var s in src) { s.Stop(); s.clip = null; UnityEngine.Object.Destroy(s.gameObject); }
-                if (deck?.P != P && ending?.P != P) foreach (var l in load) if (l.asset) Resources.UnloadAsset(l.asset);
+                if (deck?.P != P && ending?.P != P) foreach (var l in load) l.Free();
             }
         }
 
         enum Mode { Place, Title, Hush, Finale }
         static Transform root; static Mode mode;
-        static double beat, lastDsp; static float stuck;
+        static double beat, lastDsp, lastReal, upBy, uneven = -1; static float stuck;
         /// <summary>The clock the band plays to: the sound card's, or the game's own when that one is not running (frame-locked films, machines without sound).</summary>
         static double Now => beat;
         static void Count(float dt)
         {
-            double dsp = AudioSettings.dspTime; stuck = dsp == lastDsp ? stuck + dt : 0; bool dead = Clock.Locked > 0 || stuck > .3f;
-            beat += dead ? dt : dsp - lastDsp; lastDsp = dsp; Silent = Clock.Locked > 0;
+            double dsp = AudioSettings.dspTime, gone = dsp - lastDsp, real = Time.realtimeSinceStartupAsDouble, slept = real - lastReal, was = beat; lastReal = real; stuck = gone == 0 ? stuck + dt : 0; bool dead = Clock.Locked > 0 || stuck > .3f;
+            beat += dead ? dt : gone; lastDsp = dsp; Silent = Clock.Locked > 0;
+            if (Silent || mode != Mode.Finale) { uneven = -1; return; }
+            if (slept > .6) { uneven = real; upBy = real + 4; ending?.Nap(was); }                // a hidden tab still gets a frame a second, or none at all
+            else if (uneven >= 0) { if (gone > slept * 2 + .06) uneven = real; if (real - uneven > .5 || real > upBy) { uneven = -1; ending?.Wake(); } }
         }
         /// <summary>Frame-locked capture: nothing reaches the sound card, Dev.AudioDev writes down what would have played.</summary>
         public static bool Silent { get; private set; } static int place; static Deck deck, ending; static readonly List<Deck> leaving = new List<Deck>(); static float neighbour = 20;

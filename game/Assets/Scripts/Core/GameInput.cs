@@ -30,7 +30,7 @@ namespace Bumbershooter
         public static float Sensitivity = 1; public static bool InvertY;
 
         const float DegreesPerCount = .075f, PadYaw = 190, PadPitch = 120;
-        static bool wanted, held, swallow; static int lockFrames;       // wanted: the world asks for the pointer. held: we had it last frame
+        static bool wanted, held, swallow, dry; static int lockFrames;       // wanted: the world asks for the pointer. held: we had it last frame. dry: the A that shut the menu is not a hop
         static float touchAt = -9, lostAt = -9, rumbleLeft; static Vector2 padLook;
 
         public static void Init()
@@ -53,11 +53,14 @@ namespace Bumbershooter
             Now = i;
         }
 
+        /// <summary>For one more world step in the same frame: what is held stays held, nothing is pressed or turned twice.</summary>
+        public static void Again() => Now = Override != null ? Override() : new Intent { Move = Now.Move, Fire = Now.Fire, Float = Now.Float };
+
         /// <summary>True while the mouse belongs to the world (pointer locked). UI screens release it.</summary>
         public static void CaptureMouse(bool on)
         {
-            wanted = on; if (Application.isBatchMode) return;
-            if (!on) { Lock(false); held = false; } else if (Mouse.current != null && Device == Device.Mouse) { Lock(true); swallow = true; }
+            wanted = on; dry = on; if (Application.isBatchMode) return;
+            if (!on) { Lock(false); held = false; } else if (Mouse.current != null && Device != Device.Touch) { Lock(true); swallow = true; }
         }
         static void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; lockFrames = 0; }
 
@@ -82,12 +85,15 @@ namespace Bumbershooter
 
         // ---------------------------------------------------------------- devices
         static float Axis(KeyControl minus, KeyControl plus) => (plus.isPressed ? 1 : 0) - (minus.isPressed ? 1 : 0);
+        /// <summary>Somebody is giving a frog a name: letters are letters, not orders.</summary>
+        static bool Writing { get { var events = UnityEngine.EventSystems.EventSystem.current; var on = events ? events.currentSelectedGameObject : null; return on && on.TryGetComponent<TMPro.TMP_InputField>(out var name) && name.isFocused; } }
         static void Keys(Keyboard k, ref Intent i)
         {
+            if (Writing) { i.Pause |= k.escapeKey.wasPressedThisFrame; return; }
             i.Move += new Vector2(Mathf.Clamp(Axis(k.aKey, k.dKey) + Axis(k.leftArrowKey, k.rightArrowKey), -1, 1), Mathf.Clamp(Axis(k.sKey, k.wKey) + Axis(k.downArrowKey, k.upArrowKey), -1, 1));
             i.Look += new Vector2(Axis(k.jKey, k.lKey) * 110, Axis(k.kKey, k.iKey) * 75) * (Clock.Raw * Sensitivity);
             i.Fire |= k.fKey.isPressed; i.Float |= k.spaceKey.isPressed; i.Interact |= k.eKey.wasPressedThisFrame; i.Cash |= k.rKey.wasPressedThisFrame;
-            i.Shop |= k.tabKey.wasPressedThisFrame || k.qKey.wasPressedThisFrame; i.Pause |= k.escapeKey.wasPressedThisFrame && Clock.RawNow - lostAt > .3f || k.pKey.wasPressedThisFrame; i.Decline |= k.xKey.wasPressedThisFrame;
+            i.Shop |= k.tabKey.wasPressedThisFrame && !k.altKey.isPressed || k.qKey.wasPressedThisFrame; i.Pause |= k.escapeKey.wasPressedThisFrame && Clock.RawNow - lostAt > .3f || k.pKey.wasPressedThisFrame; i.Decline |= k.xKey.wasPressedThisFrame;
         }
 
         static void Pointer(Mouse m, ref Intent i)
@@ -103,7 +109,7 @@ namespace Bumbershooter
             if (!down) swallow = false;
             if (!locked) { lockFrames = 0; return; }
             var d = m.delta.ReadValue();
-            if (++lockFrames > 2 && d.sqrMagnitude < 500 * 500) i.Look += d * (DegreesPerCount * Sensitivity);       // the first deltas after locking, and rare browser spikes, are junk
+            if (++lockFrames > 2 && (Application.platform != RuntimePlatform.WebGLPlayer || d.sqrMagnitude < 500 * 500)) i.Look += d * (DegreesPerCount * Sensitivity);       // the first deltas after locking, and rare browser spikes, are junk
             i.Fire |= down && !swallow;
         }
 
@@ -113,7 +119,7 @@ namespace Bumbershooter
             // Fine near the middle, quick at the rim, and the last bit of speed builds up over a moment so a flick stays controllable.
             var stick = Curve(g.rightStick.ReadValue(), 2.1f); padLook = Vector2.Lerp(padLook, stick, Clock.EaseRaw(stick.sqrMagnitude > padLook.sqrMagnitude ? 14 : 40));
             i.Look += new Vector2(padLook.x * PadYaw, padLook.y * PadPitch) * (Clock.Raw * Sensitivity);
-            i.Fire |= g.rightTrigger.ReadValue() > .25f || g.rightShoulder.isPressed; i.Float |= g.buttonSouth.isPressed || g.leftTrigger.ReadValue() > .25f;
+            i.Fire |= g.rightTrigger.ReadValue() > .25f || g.rightShoulder.isPressed; bool south = g.buttonSouth.isPressed; dry &= south; i.Float |= south && !dry || g.leftTrigger.ReadValue() > .25f;
             i.Interact |= g.buttonWest.wasPressedThisFrame; i.Cash |= g.buttonNorth.wasPressedThisFrame; i.Shop |= g.buttonEast.wasPressedThisFrame;
             i.Pause |= g.startButton.wasPressedThisFrame; i.Decline |= g.dpad.down.wasPressedThisFrame;
         }

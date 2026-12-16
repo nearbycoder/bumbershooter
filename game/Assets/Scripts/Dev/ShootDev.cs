@@ -17,6 +17,8 @@ namespace Bumbershooter.Dev
         static void Popups() { Fx.Popup(Front(-2, 8) + Vector3.up * 3, "x5", new Color(1, .8f, .3f)); Fx.Popup(Front(2, 8) + Vector3.up * 3, "+1234", new Color(1, .5f, .35f), 1.2f); }
         static void Party() { Fx.Confetti(Front(0, 5) + Vector3.up, 80); Fx.Heart(Front(-1.5f, 4) + Vector3.up); Fx.Puff(Front(2, 4) + Vector3.up, Vector3.up, new Color(.95f, .93f, .88f)); }
         static void Money() => Fx.Buttons(Layout.Stand + Vector3.up * 1.2f, 90);
+        /// <summary>The real beginning: down out of the cloud with nothing in your pockets.</summary>
+        static void NewGame() => G.NewGame();
         static void Hold() { G.Player.Holding = 2; }
         static void Cheer() => G.Crew.Cheer();
         static void NewMate() { G.P.mates.Add(new ShooterSave()); Events.Bought?.Invoke(new Purchase(BuyType.NewMate)); }

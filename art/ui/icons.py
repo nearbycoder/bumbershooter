@@ -157,6 +157,12 @@ def float_(s): brolly(s, 48, 46, 36, 4, 0, ink=5); s.stroke([(16, 92), (16, 74)]
 def boot_(s): boot(s, 44, 47, .78, CORAL, turn_=-18, ink=6.6)
 @icon('pencil')
 def pencil(s): s.shape([(12, 84, 'c'), (18, 62, 'c'), (66, 14, 'c'), (82, 30, 'c'), (34, 78, 'c')], BUTTER, 5, shade=(3, 3), brush=0); s.fill([(12, 84, 'c'), (15, 73, 'c'), (23, 81, 'c')], INK); s.stroke([(18, 62), (34, 78)], 4); s.shape([(62, 18, 'c'), (70, 10), (86, 26), (78, 34, 'c')], CORAL, 4.6, brush=0)
+@icon('hat')
+def hat_(s):
+    """Names out of a hat."""
+    s.shape([(34, 44, 'c'), (30, 14, 'c'), (60, 8, 'c'), (64, 42, 'c')], WHITE, 4.4, brush=0); s.stroke([(38, 22), (54, 19)], 3.4); s.stroke([(39, 31), (50, 29)], 3.4)
+    s.shape([(20, 38, 'c'), (48, 43), (76, 38, 'c'), (72, 78), (48, 84), (24, 78)], NIGHT, 5, shade=(5, 0), brush=0); s.stroke([(22, 48), (48, 53), (74, 48)], 8, CORAL, amp=.3)
+    s.shape([(6, 80), (24, 74), (48, 80), (72, 74), (90, 80), (74, 91), (48, 93), (22, 91)], NIGHT, 5, brush=0)
 @icon('tick')
 def tick(s): s.stroke([(16, 50), (38, 74), (80, 20)], 19); s.stroke([(16, 50), (38, 74), (80, 20)], 9, LEAF)
 @icon('arrow', 60, 60)

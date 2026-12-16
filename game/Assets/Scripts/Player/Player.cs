@@ -44,7 +44,17 @@ namespace Bumbershooter
 
         float vy, stride, wakeIn, bob, bobSize, lean, open, heldFor, swellIn, playFor; bool wasFloat, stepLeft, firing; int holding = -1, shown = -1, locked = -1; Vector3 lockedDir;
         Spring dip, kickPitch, kickYaw, kickRoll, kickFov, swingX, swingZ;
+        Vector3 subject = Layout.Stand, beside; float aside; int coming = -1;            // what you watch while the kit is open
         Transform own, held, body; readonly Transform[] boots = new Transform[2], legs = new Transform[2]; readonly int[] near = new int[1];
+
+        public Player()
+        {
+            Events.Bought += p =>
+            {
+                coming = p.Type == BuyType.NewFrog ? Game.I.P.frogs.Count - 1 : -1;
+                subject = p.Type switch { BuyType.NewVane => Layout.VaneSpot(Game.I.P.kinds - 1), BuyType.VaneUp => Layout.VaneSpot(p.Index), BuyType.NewMate => Layout.MateSpot(Game.I.P.mates.Count - 1), >= BuyType.MateRate and <= BuyType.MateCrank => Layout.MateSpot(p.Index), _ => Layout.Stand };
+            };
+        }
 
         public void Reset()
         {
@@ -181,7 +191,7 @@ namespace Bumbershooter
         /// <summary>Calls has already eaten the press if the wireless wanted it (it ticks first). Then the brolly in your hand, a frog, the Stand.</summary>
         void Reach(in Intent input)
         {
-            var g = Game.I; if (input.Cash) g.Stand.Ring();
+            var g = Game.I; if (g.Finale.Reaching) return; if (input.Cash) g.Stand.Ring();
             if (holding >= 0)
             {
                 if (heldFor < .9f) return;
@@ -189,6 +199,7 @@ namespace Bumbershooter
                 return;
             }
             Vector3 eye = Eye, aim = Aim; if (input.Interact && (g.Frogs.Interact(eye, aim) || g.Stand.Interact(eye, aim))) return;
+            if (g.Calls.Ringing) return;                           // that key is the wireless's now
             string words = g.Frogs.Offer(eye, aim) ?? g.Stand.Offer(eye, aim); if (words != null) g.Ui.Hud.Prompt(Glyph.Interact, words);
         }
 
@@ -205,16 +216,27 @@ namespace Bumbershooter
 
             float swoop = g.State == GameState.Title ? 0 : Mathf.SmoothStep(0, 1, Mathf.Clamp01(playFor / 1.5f));
             if (swoop < 1 && g.State != GameState.Travelling) { TitlePose(out var tp, out var tr); eye = Vector3.Lerp(tp, eye, swoop) + Vector3.up * (Mathf.Sin(swoop * Mathf.PI) * .3f); rot = Quaternion.Slerp(tr, rot, swoop); fov = Mathf.Lerp(52, fov, swoop); }
-            g.Launcher.Follow(eye, rot, bob, bobSize * calm, swoop);
+            g.Launcher.Follow(eye, rot, bob, bobSize * calm, swoop); rot = Aside(eye, rot, fov);
             Hands(eye, rot, turn);
             cam.SetPositionAndRotation(eye, rot); g.Cam.fieldOfView = fov;
         }
 
-        /// <summary>Behind the title: a slow drift, low over the water, looking up past the Stand at the sky.</summary>
+        /// <summary>With the kit roll over half the view you turn to what you are buying for: the Stand and its frogs, the frog on her way, a mate, a vane.</summary>
+        Quaternion Aside(Vector3 eye, Quaternion rot, float fov)
+        {
+            var g = Game.I; float covered = g.Ui.Shop.Width / Mathf.Max(1, g.Ui.Size.x); bool on = g.Ui.Shop.IsOpen && covered < .85f; if (!on && aside <= 0) { subject = Layout.Stand; coming = -1; return rot; }
+            var at = coming >= 0 && coming < g.Frogs.Count && g.Frogs[coming].Now == Frog.Mode.Arrive ? g.Frogs[coming].Drawn : subject; beside = aside <= 0 ? at : Vector3.Lerp(beside, at, 1 - Mathf.Exp(-5 * Clock.Raw));
+            aside = Mathf.MoveTowards(aside, on ? 1 : 0, Clock.Raw * 1.8f); var d = beside - eye;
+            float off = Mathf.Atan(covered * g.Cam.aspect * Mathf.Tan(fov * .5f * Mathf.Deg2Rad)) * Mathf.Rad2Deg, yaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg - off;
+            return Quaternion.Slerp(rot, Quaternion.Euler(2, yaw, 0), Mathf.SmoothStep(0, 1, aside));
+        }
+
+        /// <summary>Behind the title: breathing low over the water, looking up at the sky, the Stand clear of the logo on its own side (TitleSide: 1 right, -1 left). Poster.cs sits Crumpet down on the other.</summary>
+        public static readonly float TitleSide = Layout.Stand.x < 0 ? -1 : 1; public static readonly Vector3 TitleEye = Layout.Stand + new Vector3(-3.6f * TitleSide, .62f, -5.5f); public static float TitleYaw => TitleSide;
         static void TitlePose(out Vector3 pos, out Quaternion rot)
         {
-            float t = Clock.Now * .06f; pos = new Vector3(Mathf.Sin(t) * 2.2f - .8f, .62f + Mathf.Sin(t * 1.7f) * .16f, -1.6f + Mathf.Cos(t * .8f) * .8f);
-            rot = Quaternion.Euler(-9 - Mathf.Sin(t * 1.3f) * 1.5f, 2 - Mathf.Sin(t) * 7, Mathf.Sin(t * .9f) * .7f);
+            float t = Clock.Now * .09f; pos = TitleEye + new Vector3(Mathf.Sin(t) * .16f, Mathf.Sin(t * 1.7f) * .04f, Mathf.Cos(t * .8f) * .12f);
+            rot = Quaternion.Euler(-9 - Mathf.Sin(t * 1.3f) * .7f, TitleYaw - Mathf.Sin(t) * 1.8f, Mathf.Sin(t * .9f) * .5f);
         }
 
         /// <summary>Your own brolly overhead, your legs, and whatever is in your free hand. Brollies in the hand share the launcher's small, near scale.</summary>
@@ -225,7 +247,7 @@ namespace Bumbershooter
             bool up = open > .01f; if (own.gameObject.activeSelf != up) own.gameObject.SetActive(up);
             if (up)
             {
-                float pop = open < 1 ? 1 - Mathf.Cos(open * 7.5f) * (1 - open) : 1; var hang = turn * Quaternion.Euler(swingX.X * 1.3f - 6, 0, -swingZ.X * 1.3f + 9); var grip = turn * new Vector3(-.47f, .36f, .6f) + hang * (Vector3.down * (.5f * (1 - open)));
+                float pop = open < 1 ? 1 - Mathf.Cos(open * 7.5f) * (1 - open) : 1; var hang = turn * Quaternion.Euler(swingX.X * 1.3f - 6, 0, -swingZ.X * 1.3f + 9); var grip = turn * new Vector3(Mathf.Max(-.72f, -.345f * Game.I.Cam.aspect), .37f, .6f) + hang * (Vector3.down * (.5f * (1 - open) + 1.5f * (1 - GripAmount)));
                 own.SetPositionAndRotation(eye + (grip + hang * (Vector3.up * (OwnSize * .93f))) * Launcher.Small, hang * Quaternion.Euler(0, 205, 0)); own.localScale = Vector3.one * (OwnSize * Launcher.Small); BrollyLook.SetFold(own, Mathf.Clamp(1 - pop, 0, 1.1f), .5f + Lift * .5f);
                 GripPos = grip; GripRot = hang;
             }
@@ -238,7 +260,7 @@ namespace Bumbershooter
                 held.SetPositionAndRotation(eye + rot * place * Launcher.Small, tilt * spin); held.localScale = Vector3.one * (size * Launcher.Small); BrollyLook.SetFold(held, Mathf.Clamp(1 - bloom, -.08f, 1), .25f, Mathf.Max(0, 1 - Mathf.Abs(heldFor - .38f) * 11) * .45f);
                 GripPos = rot * place + tilt * (Vector3.down * (.86f * size)); GripRot = tilt;
             }
-            GripAmount = Mathf.MoveTowards(GripAmount, up && Floating || held ? 1 : 0, dt * 7);
+            GripAmount = Mathf.MoveTowards(GripAmount, up && Floating || held ? 1 : 0, dt * 8);
         }
         const float OwnSize = .92f;
         static void Unmirrored(Transform t) { foreach (var r in t.GetComponentsInChildren<Transform>(true)) r.gameObject.layer = Water.Layer; }
@@ -255,6 +277,15 @@ namespace Bumbershooter
                 boots[i].localRotation = Quaternion.Euler((30 + kick * 1.4f - Mathf.Clamp(vy * 3, -18, 8)) * air + Mathf.Max(0, step) * .6f, s * 9, 0);
             }
         }
+        /// <summary>Carried by the wind from one place to the next: the same brolly, hand and legs, wherever Travel says you are.</summary>
+        internal void Ride(Vector3 eye, Quaternion rot, Vector3 vel, float opened)
+        {
+            Pos = eye - Vector3.up * Layout.EyeHeight; Floating = true; open = opened; vy = vel.y; var flat = Quaternion.Euler(0, rot.eulerAngles.y, 0); var along = Quaternion.Inverse(flat) * vel; float dt = Clock.Dt; swingX.V += along.z * 1.3f * dt; swingZ.V += along.x * 2.2f * dt; swingX.Tick(dt, 9, 2.2f); swingZ.Tick(dt, 9, 2.2f);
+            Game.I.Launcher.Follow(eye, rot, 0, 0, 1); Hands(eye, rot, flat);
+        }
+        /// <summary>The ride is over: two boots on the bottom, and the brolly folds itself away.</summary>
+        internal void Ground() { Pos = Vector3.zero; Vel = Vector3.zero; Floating = false; wasFloat = true; vy = Lift = 0; dip.V -= 3.4f; playFor = 9; }
+
         /// <summary>Nobody is behind these eyes now: the camera is somewhere else.</summary>
         internal void PutAway() { if (own) own.gameObject.SetActive(false); if (body) body.gameObject.SetActive(false); if (held) Object.Destroy(held.gameObject); held = null; shown = -1; GripAmount = 0; }
         static float Back(float k) { k -= 1; return 1 + k * k * (2.4f * k + 1.4f); }

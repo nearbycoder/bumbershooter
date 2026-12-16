@@ -20,19 +20,19 @@ namespace Bumbershooter
 
         public PlaceBuilder(Foliage f)
         {
-            plants = f; glow = new Material(Models.Toon) { name = "Toon glow" }; glow.SetFloat("_Wet", 0); cloth = new Material(Models.Toon) { name = "Toon cloth" }; cloth.SetFloat("_Sway", 1); cloth.SetFloat("_Cull", 0);
+            plants = f; glow = new Material(Models.Toon) { name = "Toon glow" }; glow.SetFloat("_Wet", 0); glow.SetFloat("_Glow", 1); cloth = new Material(Models.Toon) { name = "Toon cloth" }; cloth.SetFloat("_Sway", 1); cloth.SetFloat("_Cull", 0);
             leaf = new Material(Models.Toon) { name = "Toon leaf" }; leaf.SetFloat("_Leaf", 1); leaf.SetFloat("_Wet", .35f); leaf.SetFloat("_Cull", 0);
             halo = AirMesh.Material(Color.white, new Vector4(1, 1, 0, 0), 1, 0, true, true, 3030); smoke = AirMesh.Material(Color.white, new Vector4(.6f, .5f, -.11f, .01f), 0, 1, false, true, 2970); shaft = AirMesh.Material(Color.white, new Vector4(.25f, 1.3f, .004f, .02f), 1, .8f, false, false, 3035); beam = AirMesh.Material(Color.white, Vector4.zero, 1, 0, false, false, 3025);
         }
 
         public void Build(int index, Transform into, Mood mood)
         {
-            root = into; movers.Clear(); still.Clear(); foreach (var m in made) Object.Destroy(m); made.Clear(); rng = new System.Random(1234 + index); halos = new AirMesh(); plumes = new AirMesh(); rays = new AirMesh();
+            root = into; glow.SetFloat("_Glow", 1); movers.Clear(); still.Clear(); foreach (var m in made) Object.Destroy(m); made.Clear(); rng = new System.Random(1234 + index); halos = new AirMesh(); plumes = new AirMesh(); rays = new AirMesh();
             switch (index) { case 0: Bottom(); break; case 1: Row(); break; case 2: Gale(); break; default: Eye(); break; }
             Glue(); plants.Settle(); Soft("halos", halos, halo); Soft("smoke", plumes, smoke); Soft("shafts", rays, shaft);
         }
 
-        public void Dress(Mood m) { glow.SetFloat("_Glow", m.GlowPower); halo.SetVector("_Tint", new Vector4(1, 1, 1, Mathf.Clamp01(m.GlowPower * .4f))); }
+        public void Dress(Mood m) { glow.SetFloat("_Glow", m.GlowPower); Troupe.Lamps(m.GlowPower); halo.SetVector("_Tint", new Vector4(1, 1, 1, Mathf.Clamp01(m.GlowPower * .4f))); }
 
         // ---------------------------------------------------------------- spawning
         float Rnd(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -117,24 +117,25 @@ namespace Bumbershooter
                 for (int r = 0; r < rows; r++) { float u = r / (rows - 1f), up = Mathf.Sin(u * Mathf.PI * .5f); v.Add(d * (radius + (1 - Mathf.Cos(u * Mathf.PI * .5f)) * height * 2.2f) + Vector3.up * (-.6f + (h + .6f) * up)); nrm.Add((-d * (1 - u * .8f) + Vector3.up * (.25f + u)).normalized); var q = Color.Lerp(a, b, u * u * .8f + .2f * Mathf.PerlinNoise(x * 9, u * 3)); q.a = .6f + .4f * u; c.Add(q); }
             }
             for (int i = 0; i < n; i++) for (int r = 0; r < rows - 1; r++) { int q = i * rows + r, e = q + rows; t.Add(q); t.Add(q + 1); t.Add(e); t.Add(e); t.Add(q + 1); t.Add(e + 1); }
-            var m = new Mesh { name = "ridge" }; m.SetVertices(v); m.SetNormals(nrm); m.SetColors(c); m.SetTriangles(t, 0); made.Add(m); var g = Static("ridge", m, Models.Toon); g.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            var m = new Mesh { name = "ridge" }; m.SetVertices(v); m.SetNormals(nrm); m.SetColors(c); m.SetTriangles(t, 0); made.Add(m); Troupe.Take(Static("ridge", m, Models.Toon), false);
         }
 
         // ---------------------------------------------------------------- gluing
-        /// <summary>Everything that never moves becomes a few meshes, sorted by direction, so a whole town is a dozen draw calls.</summary>
+        /// <summary>Everything that never moves becomes a few meshes, what is far away sorted by direction. What moves goes to the Troupe. So a whole town is a dozen draw calls.</summary>
         void Glue()
         {
             var groups = new Dictionary<int, List<CombineInstance>>();
             foreach (var f in still)
             {
-                var p = f.transform.position; int key = (int)((Mathf.Atan2(p.x, p.z) / Mathf.PI + 1) * 4) % 8 + (p.sqrMagnitude > 45 * 45 ? 8 : 0) + (f.GetComponent<MeshRenderer>().sharedMaterial == glow ? 16 : 0); if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<CombineInstance>();
+                var p = f.transform.position; int key = f.GetComponent<MeshRenderer>().sharedMaterial == glow ? 16 : p.sqrMagnitude < 45 * 45 ? 0 : 8 + (int)((Mathf.Atan2(p.x, p.z) / Mathf.PI + 1) * 4) % 8; if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<CombineInstance>();
                 for (int s = 0; s < f.sharedMesh.subMeshCount; s++) list.Add(new CombineInstance { mesh = f.sharedMesh, subMeshIndex = s, transform = f.transform.localToWorldMatrix }); f.GetComponent<MeshRenderer>().enabled = false; Object.Destroy(f.gameObject.GetComponent<MeshRenderer>()); Object.Destroy(f);
             }
+            foreach (var r in root.GetComponentsInChildren<MeshRenderer>()) Troupe.Take(r, r.transform.position.sqrMagnitude < 36 * 36);
             foreach (var pair in groups)
             {
                 var m = new Mesh { name = "glued " + pair.Key, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.CombineMeshes(pair.Value.ToArray(), true, true); made.Add(m); bool shines = pair.Key >= 16;
                 if (shines) { var seeds = new List<Vector2>(m.vertexCount); foreach (var c in pair.Value) { var at = c.transform.GetPosition(); float s = Mathf.Repeat(at.x * .137f + at.y * .71f + at.z * .319f, 1); for (int i = 0, n = c.mesh.vertexCount; i < n; i++) seeds.Add(new Vector2(s, 0)); } if (seeds.Count == m.vertexCount) m.SetUVs(1, seeds); }
-                var t = Static(m.name, m, shines ? glow : Models.Toon); if (pair.Key >= 8) t.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var t = Static(m.name, m, shines ? glow : Models.Toon); if (pair.Key >= 8) t.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; else Water.Wade(t);
             }
             still.Clear();
         }

@@ -10,7 +10,7 @@ namespace Bumbershooter
         readonly FlapBoard board = new FlapBoard(); readonly Vanes vanes = new Vanes();
         Jelly squash, tilt, swing, clap; float tremble, full;
         static Game G => Game.I;
-        static readonly Quaternion Facing = Quaternion.LookRotation(new Vector3(-Layout.Stand.x, 0, -Layout.Stand.z) + new Vector3(.8f, 0, 0));
+        static readonly Quaternion Facing = Quaternion.LookRotation(new Vector3(-Layout.Stand.x * .72f, 0, -Layout.Stand.z));
 
         public Vector3 Mouth => root ? root.TransformPoint(mouthAt) : Layout.Stand + Vector3.up * 1.1f;
 
@@ -18,7 +18,7 @@ namespace Bumbershooter
         {
             if (!root)
             {
-                root = Models.Spawn("stand", null, Layout.Stand); root.rotation = Facing;
+                root = Models.Spawn("stand", null, Layout.Stand); root.rotation = Facing; Water.Wade(root, Water.Yours);
                 bell = new Joint(root, "bell"); clapper = new Joint(root, "clapper"); var m = Models.Find(root, "mouth"); if (m) mouthAt = root.InverseTransformPoint(m.position);
                 board.Attach(root, Models.Find(root, "board")); BuildLeg();
                 lamps = new Material(Models.Toon) { name = "lamps" }; var g = Models.Find(root, "glow"); if (g && g.TryGetComponent<Renderer>(out var r)) r.sharedMaterial = lamps;
@@ -108,6 +108,7 @@ namespace Bumbershooter
         {
             swing.V += 900; clap.V -= 1500; sinceKick = 0; Sfx.At("bell", Mouth + Vector3.up); double v = G.P.CashIn(); autoIn = AutoEvery;
             if (v <= 0) { tilt.V += 30; return; }
+            if (!G.P.autoBell && v < 1e4) Fx.Popup(Mouth + Vector3.up * 1.9f, "+" + (long)v, new Color(1, .84f, .3f), Mathf.Min(1.5f, 1 + .12f * Mathf.Log10((float)v)));
             squash.V -= 7.5f; ringing = 0; payout = Mathf.Clamp(Mathf.RoundToInt(10 + 11 * Mathf.Log((float)v / 5 + 1, 2)), 12, 190);
         }
 
@@ -115,10 +116,10 @@ namespace Bumbershooter
         {
             squash.V += 15; Fx.Shake((G.P.autoBell ? .05f : .16f) * Near); Fx.Ring(Mouth, 1.8f); Sfx.At("buttons", Mouth);
             bursts = piled; int share = Mathf.Max(1, payout / Mathf.Max(1, Mathf.Min(piled, 16)));
-            for (int i = 0; i < piled; i++)
+            for (int i = 0; i < piled; i++)                       // up in one bloom, then one after the other goes pop
             {
                 var p = pile[i]; float size = Size(p.Kind); Place(i, p.Seed, size, out var at, out var rot, out _); var up = root.rotation * rot * Vector3.down; float a = p.Seed * 6.283f;
-                burst[i] = new Burst { Kind = p.Kind, At = root.TransformPoint(at), Rot = root.rotation * rot, Size = size, Pop = .3f + Mathf.Repeat(p.Seed * 3.7f, 1) * .3f, Buttons = i < 16 ? share : 0, Vel = up * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(3.2f, 6.5f) + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 1.6f };
+                burst[i] = new Burst { Kind = p.Kind, At = root.TransformPoint(at), Rot = root.rotation * rot, Size = size, Pop = .28f + i * Mathf.Min(.045f, .8f / piled), Buttons = i < 16 ? share : 0, Vel = up * Random.Range(1.5f, 3.5f) + Vector3.up * Random.Range(3.2f, 6.5f) + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 1.6f };
             }
             piled = 0;
         }
@@ -162,7 +163,8 @@ namespace Bumbershooter
             {
                 ref var b = ref burst[i]; b.T += dt; b.Vel.y -= 9 * dt; b.Vel *= 1 - 1.2f * dt; b.At += b.Vel * dt; b.Rot = Quaternion.Slerp(b.Rot, Quaternion.Euler(b.Vel.z * 6, b.T * 300, -b.Vel.x * 6), 1 - Mathf.Exp(-8 * dt));
                 if (b.T < b.Pop) continue;
-                if (b.Buttons > 0) Fx.Buttons(b.At, b.Buttons); if (i < 24) Fx.Snap(b.At, BrollyLook.Tint(b.Kind), .6f); burst[i] = burst[--bursts];
+                if (b.Buttons > 0) { Fx.Buttons(b.At, b.Buttons); Fx.Snap(b.At, BrollyLook.Tint(b.Kind), .5f); Sfx.At("button", b.At, .6f, .9f + b.T * .6f); } else Fx.Shreds(b.At, BrollyLook.Tint(b.Kind), .6f);
+                burst[i] = burst[--bursts];
             }
 
             tremble = Mathf.Max(0, tremble - dt * 3.2f); squash.Step(0, 240, 11, dt); tilt.Step(0, 180, 8, dt); swing.Step(0, 120, 2.6f, dt); clap.Step(swing.X * .4f, 260, 4, dt);
@@ -185,10 +187,10 @@ namespace Bumbershooter
             var mouth = Mouth;
             for (int i = 0; i < flying; i++)
             {
-                var f = air[i]; float u = f.T, size = Size(f.Kind), far = (mouth - f.From).magnitude; var at = Vector3.Lerp(f.From, mouth + Vector3.up * .36f, u) + Vector3.up * (4 * u * (1 - u) * Mathf.Min(1.1f, .3f + far * .09f));
+                var f = air[i]; float u = f.T, size = Size(f.Kind), far = (mouth - f.From).magnitude; var at = Vector3.Lerp(f.From, mouth + Vector3.up * (.36f - .5f * u * u), u) + Vector3.up * (4 * u * (1 - u) * Mathf.Min(1.1f, .3f + far * .09f));
                 // ends point down, whatever it does on the way
                 var spin = Quaternion.Euler(0, f.Seed * 360, 180) * Quaternion.Euler((1 - u) * (1 - u) * (f.Seed > .5f ? 560 : -560), 0, 0);
-                sky.DrawExtra(f.Kind, Matrix4x4.TRS(at, spin, Vector3.one * size * (1 - .25f * u * u)), new Vector4(1, 0, f.Seed, 0));
+                sky.DrawExtra(f.Kind, Matrix4x4.TRS(at, spin, Vector3.one * size * (1 - .45f * u * u * u)), new Vector4(1, 0, f.Seed, 0));
             }
             for (int i = 0; i < bursts; i++)
             {
@@ -203,7 +205,7 @@ namespace Bumbershooter
         public string Offer(Vector3 eye, Vector3 aim)
         {
             if (G.P.InStand <= 0 && flying == 0) return null; var to = Layout.Stand + Vector3.up * 1.3f - eye; float far = to.magnitude;
-            return far < 4.2f && Vector3.Dot(to, aim) > far * .78f ? "Ring" : null;
+            return far < 8.5f && Vector3.Dot(to, aim) > far * (far < 3 ? .8f : .95f) ? "Ring" : null;
         }
         public bool Interact(Vector3 eye, Vector3 aim) { if (Offer(eye, aim) == null) return false; Ring(); return true; }
     }

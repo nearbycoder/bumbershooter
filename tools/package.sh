@@ -25,7 +25,13 @@ if [ -d "$IN/Linux" ]; then
   tar --owner=0 --group=0 --numeric-owner -C "$W/linux" -czf "$OUT/$N-Linux.tar.gz" "$N"
 fi
 if [ -d "$IN/Windows" ]; then rsync -a "${skip[@]}" "$IN/Windows/" "$W/windows/$N/"; zip_dir "$W/windows/$N" "$OUT/$N-Windows.zip"; fi
-if [ -f "$IN/Android/$N.apk" ]; then install -m 644 "$IN/Android/$N.apk" "$OUT/$N-Android.apk"; fi
+if [ -f "$IN/Android/$N.apk" ]; then
+  # Every update has to carry the key of the first release, or phones refuse it. It lives outside the repository: KEYS/android.jks and its password in KEYS/android.pass.
+  install -m 644 "$IN/Android/$N.apk" "$OUT/$N-Android.apk"; KEYS="${BS_KEYS:-$HOME/.config/bumbershooter}"; A="$(dirname "${UNITY:-$HOME/Unity/Hub/Editor/7000.0.0b1/Editor/Unity}")/Data/PlaybackEngines/AndroidPlayer"
+  if [ -f "$KEYS/android.jks" ]; then
+    SIGN="$(ls "$A"/SDK/build-tools/*/apksigner | sort -V | tail -1)"; JAVA_HOME="$A/OpenJDK" "$SIGN" sign --ks "$KEYS/android.jks" --ks-pass "file:$KEYS/android.pass" "$OUT/$N-Android.apk"; rm -f "$OUT/$N-Android.apk.idsig"
+  else echo "WARNING: no $KEYS/android.jks, so the APK carries the debug key of this computer"; fi
+fi
 if [ -d "$IN/Web" ]; then rsync -a "${skip[@]}" "$IN/Web/" "$W/web/$N-Web/"; zip_dir "$W/web/$N-Web" "$OUT/$N-Web.zip"; fi
 if [ -d "$IN/Mac/$N.app" ]; then tar "${skip[@]}" -C "$IN/Mac" -czf "$OUT/raw-mac.tar.gz" "$N.app"; fi
 if [ -d "$IN/iOS" ]; then tar "${skip[@]}" -C "$IN" -czf "$OUT/raw-ios.tar.gz" iOS; fi
