@@ -26,6 +26,7 @@ Names below are exact. `a/b/c` after a colon are separate child objects whose or
 | `stand` | The Stand: an ornate, oversized umbrella stand 1.15 m tall, ~1 m wide: verdigris brass and enamel, clawed frog feet, embossed raindrops, a drip tray, arched post at the back carrying the flap counter and a shiny brass bell. Objects: `body`, `bell` (swings), `clapper`, `board` (dark enamel counter plate 1.5 x 0.42 m at 2.05 m high facing -Y, frame with two lamps; code puts digits on it), `mouth` (empty, centre of the opening) | 6000 |
 | `wireless` | Nan's wind-up wireless for the calls, ~0.3 m: rounded walnut and cream bakelite, big dial, cloth speaker grille, wind-up key, bent aerial. Objects: `body`, `dial`, `key`, `aerial` | 2500 |
 | `button_0`..`button_3` | Coat buttons (the money), 0.09 m: two-hole, four-hole, toggle, anchor. Key A = colour | 120 |
+| `vane` | A weathervane, one per kind of brolly you have attracted: crooked pole ~3.2 m with a little N/E/S/W cross, and a turning top with a fat arrow, a tail fin and a small umbrella finial. Objects: `body`, `arrow` (spins round Z, origin on the pole). Key A = the kind's colour (finial, fin) | 500 |
 | `lilypad` | Pad a frog sits on, 1.1 m wide, with a notch and a small flower. | 300 |
 | `nan` | Nan, for the ending: small, upright, cardigan, slippers, white bun, glasses on a chain. `body`,`head`,`armR` | 3500 |
 
