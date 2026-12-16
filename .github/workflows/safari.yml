@@ -18,7 +18,7 @@ jobs:
         with: { name: safari-mac, path: shots }
   iphone:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - run: |
@@ -28,8 +28,9 @@ jobs:
           xcodebuild build-for-testing "${test[@]}" | tail -3
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1; sleep 60
           look() { for i in 1 2 3 4 5 6; do xcrun simctl openurl "$id" "$SITE$1" && break; sleep 15; done; sleep "$2"; xcrun simctl io "$id" screenshot "shots/$3.png"; }
-          look '' 40 iphone-home; look play/ 120 iphone-upright                 # the second one also fills the browser's cache for the test
+          look play/ 120 iphone-upright; xcrun simctl terminate "$id" com.apple.mobilesafari            # fills the browser's cache for the test
           TEST_RUNNER_OUT="$PWD/shots" TEST_RUNNER_SITE="$SITE" xcodebuild test-without-building "${test[@]}" | grep -E "passed|failed|error" | head
+          xcrun simctl terminate "$id" com.apple.mobilesafari; look '' 60 iphone-home
           cp ~/Library/Logs/DiagnosticReports/*{WebKit,SimMetal}*.ips shots/ 2>/dev/null; ls -la shots; test -f shots/iphone-after.png
       - uses: actions/upload-artifact@v7
         if: always()
