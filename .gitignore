@@ -25,3 +25,4 @@ __pycache__/
 /game/Assets/*.gen.csproj*
 /site/video/
 /game/NuGet.config
+/tools/iphone/*.xcodeproj/

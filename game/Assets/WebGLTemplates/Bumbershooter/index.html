@@ -23,6 +23,8 @@
   #top path { transition: fill .3s }
   #note { position: absolute; bottom: 9vh; left: 8vw; right: 8vw; text-align: center; font: 600 18px/1.4 ui-rounded, "Trebuchet MS", sans-serif; color: var(--cream) }
   #note a { color: inherit }
+  #load.over { z-index: 4; cursor: pointer }
+  #load.over #note { bottom: 14vh }
   #turn { position: fixed; inset: 0; display: none; place-items: center; background: #2b3150f2; z-index: 3 }
   #turn svg { width: 30vmin; animation: turn 2.4s ease-in-out infinite }
   @keyframes turn { 0%, 25% { rotate: 0deg } 60%, 100% { rotate: -90deg } }
@@ -64,16 +66,26 @@
     companyName: {{{ JSON.stringify(COMPANY_NAME) }}}, productName: {{{ JSON.stringify(PRODUCT_NAME) }}}, productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
     autoSyncPersistentDataPath: true, fullscreenElementID: 'game', devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     showBanner: (msg, type) => { if (type === 'error') fail(msg); else console.warn(msg); },
-    errorHandler: why => /pointer lock|exited the lock/i.test(why),      // Chrome refuses the pointer for a second after Esc, the next click gets it: no reason for an alert
+    errorHandler: why => /pointer lock|exited the lock/i.test(why) || washed(),      // Chrome refuses the pointer for a second after Esc, the next click gets it: no reason for an alert
     cacheControl: () => 'must-revalidate'                                // data and code belong together: ask for all of them again, or for none
   };
-  // Extra player arguments for testing: play/?args=-quality,0
+  // Extra player arguments for testing: play/?args=-bs-quality,0
   const extra = new URLSearchParams(location.search).get('args'); if (extra) config.arguments = extra.split(',');
-  const fail = why => {
-    console.error(why); load.classList.remove('gone'); const old = /WebGL|support/i.test(why);      // the loader's own words for a browser that cannot
-    note.textContent = old ? 'This browser could not start the game. A recent Chrome, Edge, Firefox or Safari with WebGL 2 will.' : 'The game did not arrive in one piece. Tap to try again.';
-    if (!old) load.onclick = () => location.reload();
+  // Lost while loading, or twice in one sitting: from then on this tab paints the simplest picture, with a quarter of the dots.
+  let times = 0; try { times = +sessionStorage.washed || 0; } catch { } const remember = n => { try { sessionStorage.washed = n; } catch { } };
+  if (times > 1) { config.devicePixelRatio = 1; config.arguments = ['-bs-quality', '0']; }
+  const fail = (why, words) => {
+    if (load.onclick) return; console.error(why); load.classList.remove('gone'); const old = /WebGL|support/i.test(why);      // the loader's own words for a browser that cannot
+    note.textContent = words || (old ? 'This browser could not start the game. A recent Chrome, Edge, Firefox or Safari with WebGL 2 will.' : 'The game did not arrive in one piece. Tap to try again.');
+    if (!old || words) { load.classList.add('over'); load.onclick = () => location.reload(); }
   };
+  // A browser may take the picture's memory away, a phone above all after a long look at something else. The game saved itself at most ten seconds before: open it again.
+  // Without this the engine stumbles over the missing picture and shows its error in a box.
+  const washed = () => {
+    if (!canvas.getContext('webgl2')?.isContextLost()) return false; if (load.onclick) return true;
+    document.exitPointerLock?.(); remember(times + (window.game ? 1 : 2)); fail('the WebGL context was lost', times > 1 ? 'The rain keeps washing the picture away. Tap to try once more.' : 'The rain washed the picture away. Tap to carry on.'); return true;
+  };
+  canvas.addEventListener('webglcontextlost', washed);
 
   // Chrome can let WebAssembly wait for a promise. Unity then runs its frames that way, and the first touch on a phone ends in "trying to suspend" with the sound off
   // for good. Without it Unity works as it does in Firefox and Safari, which cannot wait either. Only WebGPU would need it.
@@ -93,7 +105,7 @@
     if (!probe.getExtension('WEBGL_compressed_texture_s3tc') && probe.getExtension('WEBGL_compressed_texture_etc')) config.dataUrl = config.dataUrl.replace('.data', '.phone.data');
     probe.getExtension('WEBGL_lose_context')?.loseContext();
     const s = document.createElement('script'); s.src = build + '{{{ LOADER_FILENAME }}}' + v; s.onerror = () => fail('loader missing');
-    s.onload = () => createUnityInstance(canvas, config, p => progress(p)).then(u => { window.game = u; progress(1); setTimeout(() => load.classList.add('gone'), 250); setTimeout(() => load.replaceChildren(note), 1200); canvas.focus(); }).catch(fail);
+    s.onload = () => createUnityInstance(canvas, config, p => progress(p)).then(u => { window.game = u; progress(1); setTimeout(() => load.onclick || load.classList.add('gone'), 250); setTimeout(() => load.onclick || load.replaceChildren(note), 1200); canvas.focus(); }).catch(why => washed() || fail(why));
     document.body.append(s);
   }
   // Phones: go full screen and stay sideways where the browser allows it.

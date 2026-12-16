@@ -1,6 +1,6 @@
 """Opens the website and the browser version in Safari on a Mac and photographs them. Runs on a GitHub Mac: .github/workflows/safari.yml
    python3 tools/safari.py https://nearbycoder.github.io/bumbershooter/ OUTDIR      wants `sudo safaridriver --enable` and `safaridriver -p 4444` beforehand"""
-import base64, json, sys, time, urllib.request
+import json, subprocess, sys, time, urllib.request
 
 site, out = sys.argv[1], sys.argv[2]
 
@@ -13,7 +13,7 @@ def ask(method, path, body=None):
 
 s = '/session/' + ask('POST', '/session', {'capabilities': {'alwaysMatch': {'browserName': 'safari'}}})['sessionId']
 run = lambda js, sort='sync': ask('POST', f'{s}/execute/{sort}', {'script': js, 'args': []})
-def shot(name): open(f'{out}/{name}.png', 'wb').write(base64.b64decode(ask('GET', f'{s}/screenshot')))
+def shot(name): subprocess.run(['screencapture', '-x', f'{out}/{name}.png'])      # the whole screen: Safari leaves the game out of the pictures it takes itself
 FPS = 'const done=arguments[arguments.length-1];let n=0;const a=performance.now();(function go(){performance.now()-a>4000?done(Math.round(n/4)):(n++,requestAnimationFrame(go))})()'
 try:
     ask('POST', s + '/window/rect', {'width': 1280, 'height': 800}); ask('POST', s + '/timeouts', {'script': 60000, 'pageLoad': 120000})

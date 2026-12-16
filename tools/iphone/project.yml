@@ -1,0 +1,8 @@
+name: Thumbs
+options: { deploymentTarget: { iOS: '26.0' } }
+settings: { GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: '5.0' }
+targets:
+  Host: { type: application, platform: iOS, sources: [Host], settings: { PRODUCT_BUNDLE_IDENTIFIER: com.nearbycoder.thumbs.host } }
+  Thumbs: { type: bundle.ui-testing, platform: iOS, sources: [Thumbs], dependencies: [{ target: Host }], settings: { PRODUCT_BUNDLE_IDENTIFIER: com.nearbycoder.thumbs } }
+schemes:
+  Thumbs: { build: { targets: { Host: all, Thumbs: [test] } }, test: { targets: [Thumbs] } }

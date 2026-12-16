@@ -1,5 +1,6 @@
 # Looks at the published website through Safari, on a Mac and on an iPhone simulator, and keeps the pictures.
 #   gh workflow run safari.yml
+# The iPhone has to have iOS 27: before that, Safari in the simulator (never on a real phone) crashes over every compressed texture, https://bugs.webkit.org/show_bug.cgi?id=316306
 name: Try it in Safari
 on: workflow_dispatch
 permissions: { contents: read }
@@ -16,15 +17,20 @@ jobs:
         if: always()
         with: { name: safari-mac, path: shots }
   iphone:
-    runs-on: macos-latest
+    runs-on: xcode-27
+    timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v7
       - run: |
-          mkdir shots
-          id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if "iPhone" in x["name"]][-1])')"
-          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b
-          look() { xcrun simctl openurl "$id" "$SITE$2"; sleep "$3"; xcrun simctl io "$id" screenshot "shots/iphone-$1.png"; }
-          look home '' 40; look title play/ 60; look play 'play/?stage=new%3Bplay%3Bwait%3D9%3Bfire%3D2' 60
-          sleep 20; xcrun simctl io "$id" screenshot shots/iphone-play-2.png
+          set +e; mkdir shots; brew install -q xcodegen; (cd tools/iphone && xcodegen -q)
+          id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS" in k for x in d[k] if x["name"] == "iPhone 17"][-1])')"
+          test=(-project tools/iphone/Thumbs.xcodeproj -scheme Thumbs -destination "id=$id" -derivedDataPath build)
+          xcodebuild build-for-testing "${test[@]}" | tail -3
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b | tail -1; sleep 60
+          look() { for i in 1 2 3 4 5 6; do xcrun simctl openurl "$id" "$SITE$1" && break; sleep 15; done; sleep "$2"; xcrun simctl io "$id" screenshot "shots/$3.png"; }
+          look '' 40 iphone-home; look play/ 120 iphone-upright                 # the second one also fills the browser's cache for the test
+          TEST_RUNNER_OUT="$PWD/shots" TEST_RUNNER_SITE="$SITE" xcodebuild test-without-building "${test[@]}" | grep -E "passed|failed|error" | head
+          cp ~/Library/Logs/DiagnosticReports/*{WebKit,SimMetal}*.ips shots/ 2>/dev/null; ls -la shots; test -f shots/iphone-after.png
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: safari-iphone, path: shots }
