@@ -8,6 +8,7 @@ final class Thumbs: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         safari.open(URL(string: env["SITE"]! + "play/")!); sleep(100); shot("iphone-title")                  // a simulator on a rented Mac is many times slower than a phone
         at(0.5, 0.83).tap(); sleep(25); shot("iphone-play")                                                 // Play, then the glide down to the water
-        for _ in 0..<3 { at(0.92, 0.83).press(forDuration: 1.5) }; shot("iphone-fire"); sleep(10); shot("iphone-after")
+        at(0.5, 0.6).press(forDuration: 0.1, thenDragTo: at(0.5, 0.48)); sleep(2); shot("iphone-look")        // a thumb on the sky turns the head
+        for i in 0..<6 { at(0.855, 0.83).press(forDuration: 1.2); if i % 2 == 0 { shot("iphone-fire-\(i / 2)") } }; sleep(10); shot("iphone-after")
     }
 }
